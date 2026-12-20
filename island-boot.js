@@ -116,7 +116,8 @@ var PACK_VERSION = '2218';
 window.islandNet = (function () {
   var BROKER = 'wss://broker.hivemq.com:8884/mqtt';
   var MQTT_SRC = 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';
-  var client = null, pc = null, dc = null, room = null, role = null;
+  var client = null, pc = null, dc = null, room = null, role = null, mpc2 = null;
+  var ICE = { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }, { urls: 'stun:stun1.l.google.com:19302' }] };
   var onStatus = null, onMsg = null;
 
   function say(s) { if (onStatus) { try { onStatus(String(s)); } catch (e) {} } }
@@ -227,36 +228,48 @@ window.islandNet = (function () {
     },
     sendText: function (t) { if (dc && dc.readyState === 'open') { try { dc.send(String(t)); } catch (e) {} } },
 
-    /* ---- manual exchange: no broker at all, two short codes and a messenger ---- */
+    /* ---- manual exchange: no broker at all, two short codes and a messenger.
+       Kept on its own connection objects so nothing here can disturb the
+       broker path, and every failure reports itself on screen. ---- */
     offerCode: function (cb) {
-      role = 'host';
-      newPc();
-      wireDc(pc.createDataChannel('island', { ordered: true }));
-      pc.createOffer()
-        .then(function (o) { return pc.setLocalDescription(o); })
-        .then(function () { return iceDone(pc); })
-        .then(function () { return pack(pc.localDescription.sdp); })
+      var mpc = new RTCPeerConnection(ICE);
+      mpc2 = mpc;
+      var mdc = mpc.createDataChannel('island', { ordered: true });
+      mdc.onopen = function () { say('متصل'); };
+      mdc.onmessage = function (e) { if (onMsg) { try { onMsg(String(e.data)); } catch (err) {} } };
+      dc = mdc;
+      mpc.createOffer()
+        .then(function (o) { return mpc.setLocalDescription(o); })
+        .then(function () { return iceDone(mpc); })
+        .then(function () { return pack(mpc.localDescription.sdp); })
         .then(function (code) { if (cb) { cb(code); } })
         .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
     },
     answerCode: function (code, cb) {
-      role = 'guest';
+      var mpc = null;
       unpack(code).then(function (sdp) {
-        newPc();
-        return pc.setRemoteDescription({ type: 'offer', sdp: sdp });
-      }).then(function () { return pc.createAnswer(); })
-        .then(function (a) { return pc.setLocalDescription(a); })
-        .then(function () { return iceDone(pc); })
-        .then(function () { return pack(pc.localDescription.sdp); })
+        mpc = new RTCPeerConnection(ICE);
+        mpc.ondatachannel = function (e) {
+          var ch = e.channel;
+          dc = ch;
+          ch.onopen = function () { say('متصل'); };
+          ch.onmessage = function (ev) { if (onMsg) { try { onMsg(String(ev.data)); } catch (err) {} } };
+        };
+        return mpc.setRemoteDescription({ type: 'offer', sdp: sdp });
+      }).then(function () { return mpc.createAnswer(); })
+        .then(function (a) { return mpc.setLocalDescription(a); })
+        .then(function () { return iceDone(mpc); })
+        .then(function () { return pack(mpc.localDescription.sdp); })
         .then(function (out) { if (cb) { cb(out); } })
         .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
     },
     finishCode: function (code, cb) {
       unpack(code).then(function (sdp) {
-        return pc.setRemoteDescription({ type: 'answer', sdp: sdp });
+        return mpc2.setRemoteDescription({ type: 'answer', sdp: sdp });
       }).then(function () { if (cb) { cb(true); } })
-        .catch(function () { if (cb) { cb(false); } });
-    }
+        .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(false); } });
+    },
+    setFinishConn: function (c) { mpc2 = c; }
   };
 
   /* a code carries the candidates too, so wait for gathering to finish */

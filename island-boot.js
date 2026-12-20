@@ -237,7 +237,7 @@ window.islandNet = (function () {
         .then(function () { return iceDone(pc); })
         .then(function () { return pack(pc.localDescription.sdp); })
         .then(function (code) { if (cb) { cb(code); } })
-        .catch(function () { if (cb) { cb(''); } });
+        .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
     },
     answerCode: function (code, cb) {
       role = 'guest';
@@ -249,7 +249,7 @@ window.islandNet = (function () {
         .then(function () { return iceDone(pc); })
         .then(function () { return pack(pc.localDescription.sdp); })
         .then(function (out) { if (cb) { cb(out); } })
-        .catch(function () { if (cb) { cb(''); } });
+        .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
     },
     finishCode: function (code, cb) {
       unpack(code).then(function (sdp) {

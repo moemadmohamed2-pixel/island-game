@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2217';
+var PACK_VERSION = '2218';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -138,7 +138,8 @@ window.islandNet = (function () {
         var code = String(Math.floor(1000 + Math.random() * 9000));
         try { peer = new Peer(idFor(code), { debug: 0 }); }
         catch (e) { say('\u062a\u0639\u0630\u0631 \u0628\u062f\u0621 \u0627\u0644\u063a\u0631\u0641\u0629'); return; }
-        peer.on('open', function () { say('\u0627\u0644\u0631\u0645\u0632: ' + code); });
+        if (peer.open) { say('\u0627\u0644\u0631\u0645\u0632: ' + code); }
+        else { peer.on('open', function () { say('\u0627\u0644\u0631\u0645\u0632: ' + code); }); }
         peer.on('connection', function (c) { wire(c); });
         peer.on('error', function (e) { say('\u062e\u0637\u0623: ' + (e && e.type ? e.type : '\u0634\u0628\u0643\u0629')); });
       });
@@ -149,8 +150,16 @@ window.islandNet = (function () {
       say('\u062c\u0627\u0631\u064a \u0627\u0644\u0627\u062a\u0635\u0627\u0644');
       loadPeer(function () {
         try { peer = new Peer({ debug: 0 }); } catch (e) { say('\u062a\u0639\u0630\u0631 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); return; }
-        peer.on('open', function () { wire(peer.connect(idFor(code), { reliable: true })); });
+        var go = function () {
+          try { wire(peer.connect(idFor(code), { reliable: true })); }
+          catch (e) { say('\u0641\u0634\u0644 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); }
+        };
+        // the open event can land before the handler is attached on a warm socket
+        if (peer.open) { go(); } else { peer.on('open', go); }
         peer.on('error', function (e) { say('\u0641\u0634\u0644 \u0627\u0644\u0627\u062a\u0635\u0627\u0644: ' + (e && e.type ? e.type : '\u0634\u0628\u0643\u0629')); });
+        setTimeout(function () {
+          if (!conn || !conn.open) { say('\u0644\u0645 \u064a\u0631\u062f \u0627\u0644\u0635\u062f\u064a\u0642 - \u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0631\u0645\u0632'); }
+        }, 12000);
       });
     },
     sendText: function (t) { if (conn && conn.open) { try { conn.send(String(t)); } catch (e) {} } }

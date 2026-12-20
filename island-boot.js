@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2219';
+var PACK_VERSION = '2220';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -296,25 +296,13 @@ window.islandNet = (function () {
     for (var i = 0; i < bin.length; i++) { out[i] = bin.charCodeAt(i); }
     return out;
   }
+  /* plain base64url: no compression streams, nothing that can stall */
   function pack(sdp) {
-    var data = new TextEncoder().encode(sdp);
-    if (!window.CompressionStream) { return Promise.resolve(toB64(data)); }
-    var cs = new CompressionStream('gzip');
-    var w = cs.writable.getWriter();
-    w.write(data); w.close();
-    return new Response(cs.readable).arrayBuffer().then(function (buf) {
-      return '1' + toB64(new Uint8Array(buf));
-    });
+    return Promise.resolve('0' + toB64(new TextEncoder().encode(sdp)));
   }
   function unpack(code) {
     var str = String(code || '').trim();
-    if (str.charAt(0) !== '1') { return Promise.resolve(new TextDecoder().decode(fromB64(str))); }
-    var bytes = fromB64(str.slice(1));
-    var ds = new DecompressionStream('gzip');
-    var w = ds.writable.getWriter();
-    w.write(bytes); w.close();
-    return new Response(ds.readable).arrayBuffer().then(function (buf) {
-      return new TextDecoder().decode(new Uint8Array(buf));
-    });
+    if (str.charAt(0) === '1') { str = str.slice(1); } else if (str.charAt(0) === '0') { str = str.slice(1); }
+    return Promise.resolve(new TextDecoder().decode(fromB64(str)));
   }
 })();

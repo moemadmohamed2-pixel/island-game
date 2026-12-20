@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2225';
+var PACK_VERSION = '2226';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -149,37 +149,55 @@ window.islandNet = (function () {
   }
 
   function connect(cb) {
-    loadLib(function () {
-      try {
-        myId = 'p' + Math.random().toString(16).slice(2, 10) + Date.now().toString(36);
-        client = window.mqtt.connect(BROKER, {
-          clientId: 'island_' + myId,
-          keepalive: 30,
-          clean: true,
-          reconnectPeriod: 0,
-          connectTimeout: 12000,
-          protocolVersion: 4
-        });
-      } catch (e) { say('الشبكة غير متاحة'); return; }
-      client.on('connect', function () {
-        client.subscribe(topic(), { qos: 0 });
-        if (cb) { cb(); }
+    loadLib(function () { attempt(cb, 0); });
+  }
+  /* The free public broker sometimes answers nothing at all (connack timeout)
+     for one attempt and then works on the next, so one try is not a verdict:
+     four tries, 1.5 s apart, and the screen says which state it is in. */
+  function attempt(cb, n) {
+    myId = 'p' + Math.random().toString(16).slice(2, 10) + Date.now().toString(36);
+    var c;
+    try {
+      c = window.mqtt.connect(BROKER, {
+        clientId: 'island_' + myId,
+        keepalive: 30,
+        clean: true,
+        reconnectPeriod: 0,
+        connectTimeout: 8000,
+        protocolVersion: 4
       });
-      client.on('message', function (t, payload) {
-        var m;
-        try { m = JSON.parse(String(payload)); } catch (e) { return; }
-        if (m.from && m.from === myId) { return; }
-        if (m.k === 'hi' || m.k === 'bye' || m.k === 'p' || m.k === 'm') { relayIn(m); return; }
-        handle(m);
-      });
-      client.on('close', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
-      client.on('offline', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
-      client.on('error', function () { say('خطأ في الشبكة'); });
+    } catch (e) { quietSay('الشبكة غير متاحة'); return; }
+    var settled = false;
+    c.on('connect', function () {
+      settled = true;
+      client = c;
+      c.subscribe(topic(), { qos: 0 });
+      c.on('message', onPacket);
+      c.on('close', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
+      c.on('offline', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
+      if (cb) { cb(); }
+    });
+    c.on('error', function () {
+      if (settled) { return; }
+      settled = true;
+      try { c.end(true); } catch (e) {}
+      if (n < 3) {
+        quietSay('الشبكة مشغولة، بحاول');
+        setTimeout(function () { attempt(cb, n + 1); }, 1500);
+      } else {
+        quietSay('تعذر الاتصال بالشبكة');
+      }
     });
   }
 
-  /* every packet carries who sent it, so the broker handing us back our own
-     message cannot be mistaken for the friend arriving. */
+  function onPacket(t, payload) {
+    var m;
+    try { m = JSON.parse(String(payload)); } catch (e) { return; }
+    if (m.from && m.from === myId) { return; }
+    if (m.k === 'hi' || m.k === 'bye' || m.k === 'p' || m.k === 'm') { relayIn(m); return; }
+    handle(m);
+  }
+
   function send(obj, retain) {
     if (!client || !client.connected) { return; }
     obj.from = myId;

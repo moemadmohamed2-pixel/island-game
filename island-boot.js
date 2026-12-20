@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2227';
+var PACK_VERSION = '2228';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -257,7 +257,10 @@ window.islandNet = (function () {
       if (!client || !client.connected) { quietSay('انقطع الاتصال'); return; }
       var age = lastPeer ? (Date.now() - lastPeer) : 999999;
       if (age > 7000) { quietSay(role === 'host' ? 'بانتظار الصديق' : 'بانتظار الغرفة'); return; }
+      /* a player standing still still exists: one tiny packet every 2.5 s keeps
+         both screens on "connected" instead of dropping to "waiting" */
       quietSay('متصل');
+      send({ k: 'p' });
     }, 2500);
   }
 

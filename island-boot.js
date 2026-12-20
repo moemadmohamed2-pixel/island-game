@@ -70,11 +70,71 @@
       deferred = null; inst.style.display = 'none';
     });
 
-    /* ---- offline cache ---- */
+    /* ---- no service worker for now: a cached bundle pinned an old build on
+       his phone and we need every open to be the build that is live ---- */
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function () {
-        navigator.serviceWorker.register('sw.js').catch(function () {});
-      });
+      navigator.serviceWorker.getRegistrations().then(function (rs) {
+        rs.forEach(function (r) { r.unregister(); });
+      }).catch(function () {});
+      if (window.caches && caches.keys) {
+        caches.keys().then(function (ks) {
+          ks.forEach(function (k) { caches.delete(k); });
+        }).catch(function () {});
+      }
     }
+    /* a resize after a mode change, or the canvas keeps the old size */
+    ['fullscreenchange', 'webkitfullscreenchange', 'orientationchange'].forEach(function (ev) {
+      document.addEventListener(ev, function () {
+        setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 250);
+      });
+    });
   });
+})();
+
+/* ---- co-op transport (WebRTC through the free PeerJS broker) ---- */
+window.islandNet = (function () {
+  var peer = null, conn = null, onStatus = null, onMsg = null;
+  function say(s) { if (onStatus) { try { onStatus(String(s)); } catch (e) {} } }
+  function loadPeer(cb) {
+    if (window.Peer) { cb(); return; }
+    var s = document.createElement('script');
+    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
+    s.onload = function () { cb(); };
+    s.onerror = function () { say('\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0634\u0628\u0643\u0629'); };
+    document.head.appendChild(s);
+  }
+  function idFor(code) { return 'island-game-' + code; }
+  function wire(c) {
+    conn = c;
+    c.on('open', function () { say('\u0645\u062a\u0635\u0644'); });
+    c.on('data', function (d) { if (onMsg) { try { onMsg(typeof d === 'string' ? d : JSON.stringify(d)); } catch (e) {} } });
+    c.on('close', function () { say('\u0627\u0646\u0642\u0637\u0639 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); });
+    c.on('error', function () { say('\u062e\u0637\u0623 \u0641\u064a \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); });
+  }
+  return {
+    setStatusCallback: function (f) { onStatus = f; },
+    setMessageCallback: function (f) { onMsg = f; },
+    createRoom: function () {
+      say('\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u0636\u064a\u0631');
+      loadPeer(function () {
+        var code = String(Math.floor(1000 + Math.random() * 9000));
+        try { peer = new Peer(idFor(code), { debug: 0 }); }
+        catch (e) { say('\u062a\u0639\u0630\u0631 \u0628\u062f\u0621 \u0627\u0644\u063a\u0631\u0641\u0629'); return; }
+        peer.on('open', function () { say('\u0627\u0644\u0631\u0645\u0632: ' + code); });
+        peer.on('connection', function (c) { wire(c); });
+        peer.on('error', function (e) { say('\u062e\u0637\u0623: ' + (e && e.type ? e.type : '\u0634\u0628\u0643\u0629')); });
+      });
+    },
+    joinRoom: function (code) {
+      code = String(code || '').replace(/\D/g, '');
+      if (code.length < 4) { say('\u0623\u062f\u062e\u0644 \u0631\u0645\u0632\u0627\u064b \u0645\u0646 \u0623\u0631\u0628\u0639\u0629 \u0623\u0631\u0642\u0627\u0645'); return; }
+      say('\u062c\u0627\u0631\u064a \u0627\u0644\u0627\u062a\u0635\u0627\u0644');
+      loadPeer(function () {
+        try { peer = new Peer({ debug: 0 }); } catch (e) { say('\u062a\u0639\u0630\u0631 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); return; }
+        peer.on('open', function () { wire(peer.connect(idFor(code), { reliable: true })); });
+        peer.on('error', function (e) { say('\u0641\u0634\u0644 \u0627\u0644\u0627\u062a\u0635\u0627\u0644: ' + (e && e.type ? e.type : '\u0634\u0628\u0643\u0629')); });
+      });
+    },
+    sendText: function (t) { if (conn && conn.open) { try { conn.send(String(t)); } catch (e) {} } }
+  };
 })();

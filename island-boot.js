@@ -133,7 +133,8 @@ window.islandNet = (function () {
   function topic() { return 'island/' + room; }
 
   function connect(cb) {
-    try { ws = new WebSocket(BROKER); } catch (e) { say('الشبكة غير متاحة'); return; }
+    // the broker only speaks MQTT if the socket asks for the mqtt subprotocol
+    try { ws = new WebSocket(BROKER, ['mqtt']); } catch (e) { say('الشبكة غير متاحة'); return; }
     ws.binaryType = 'arraybuffer';
     ws.onopen = function () {
       var cid = enc('island' + Math.floor(Math.random() * 1e9));

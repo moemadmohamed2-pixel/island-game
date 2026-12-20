@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2241';
+var PACK_VERSION = '2242';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -126,7 +126,7 @@ window.islandNet = (function () {
      can find a room by guessing. The code he sends is the room id itself,
      grouped for reading - no short code that maps to it. */
   var ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  var roomKey = null, myId = null, lastPeer = 0, watchTimer = null, lastSaid = '', everPeer = false;
+  var roomKey = null, myId = null, lastPeer = 0, watchTimer = null, lastSaid = '', everPeer = false, reconnects = 0;
   function randRoom() {
     var b = new Uint8Array(16), out = '';
     window.crypto.getRandomValues(b);
@@ -170,11 +170,22 @@ window.islandNet = (function () {
     var settled = false;
     c.on('connect', function () {
       settled = true;
+      reconnects = 0;
       client = c;
       c.subscribe(topic(), { qos: 0 });
       c.on('message', onPacket);
-      c.on('close', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
-      c.on('offline', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
+      /* The free broker drops sessions without warning, and a host that dies
+         silently leaves the guest waiting forever. Come back by ourselves. */
+      var back = function () {
+        if (client !== c) { return; }
+        client = null;
+        if (everPeer) { quietSay('انقطع الاتصال'); }
+        if (reconnects >= 5) { quietSay('تعذر الاتصال بالشبكة'); return; }
+        reconnects += 1;
+        setTimeout(function () { attempt(cb, 0); }, 2000);
+      };
+      c.on('close', back);
+      c.on('offline', back);
       if (cb) { cb(); }
     });
     c.on('error', function () {

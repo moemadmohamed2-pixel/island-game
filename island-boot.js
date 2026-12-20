@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2221';
+var PACK_VERSION = '2222';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -232,6 +232,9 @@ window.islandNet = (function () {
        Kept on its own connection objects so nothing here can disturb the
        broker path, and every failure reports itself on screen. ---- */
     offerCode: function (cb) {
+      window.__trace = [];
+      function tr(m) { window.__trace.push(String(m)); }
+      tr('start');
       var mpc = new RTCPeerConnection(ICE);
       mpc2 = mpc;
       var mdc = mpc.createDataChannel('island', { ordered: true });
@@ -239,15 +242,19 @@ window.islandNet = (function () {
       mdc.onmessage = function (e) { if (onMsg) { try { onMsg(String(e.data)); } catch (err) {} } };
       dc = mdc;
       mpc.createOffer()
-        .then(function (o) { return mpc.setLocalDescription(o); })
-        .then(function () { return iceDone(mpc); })
-        .then(function () { return pack(mpc.localDescription.sdp); })
-        .then(function (code) { if (cb) { cb(code); } })
-        .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
+        .then(function (o) { tr('offer'); return mpc.setLocalDescription(o); })
+        .then(function () { tr('local'); return iceDone(mpc); })
+        .then(function () { tr('ice'); return pack(mpc.localDescription.sdp); })
+        .then(function (code) { tr('packed:' + code.length); if (cb) { cb(code); } })
+        .catch(function (e) { tr('err:' + (e && e.message ? e.message : '?')); say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
     },
     answerCode: function (code, cb) {
+      window.__trace = [];
+      function tr(m) { window.__trace.push(String(m)); }
+      tr('start len=' + String(code || '').length);
       var mpc = null;
       unpack(code).then(function (sdp) {
+        tr('unpacked:' + sdp.length);
         mpc = new RTCPeerConnection(ICE);
         mpc.ondatachannel = function (e) {
           var ch = e.channel;
@@ -256,12 +263,12 @@ window.islandNet = (function () {
           ch.onmessage = function (ev) { if (onMsg) { try { onMsg(String(ev.data)); } catch (err) {} } };
         };
         return mpc.setRemoteDescription({ type: 'offer', sdp: sdp });
-      }).then(function () { return mpc.createAnswer(); })
-        .then(function (a) { return mpc.setLocalDescription(a); })
-        .then(function () { return iceDone(mpc); })
-        .then(function () { return pack(mpc.localDescription.sdp); })
-        .then(function (out) { if (cb) { cb(out); } })
-        .catch(function (e) { say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
+      }).then(function () { tr('remote'); return mpc.createAnswer(); })
+        .then(function (a) { tr('answer'); return mpc.setLocalDescription(a); })
+        .then(function () { tr('local'); return iceDone(mpc); })
+        .then(function () { tr('ice'); return pack(mpc.localDescription.sdp); })
+        .then(function (out) { tr('packed:' + out.length); if (cb) { cb(out); } })
+        .catch(function (e) { tr('err:' + (e && e.message ? e.message : '?')); say('خطأ: ' + (e && e.message ? e.message : '?')); if (cb) { cb(''); } });
     },
     finishCode: function (code, cb) {
       unpack(code).then(function (sdp) {

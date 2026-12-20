@@ -225,6 +225,83 @@ window.islandNet = (function () {
         if (!dc || !dc.open) { say('لم يرد الصديق - تأكد من الرمز'); }
       }, 15000);
     },
-    sendText: function (t) { if (dc && dc.readyState === 'open') { try { dc.send(String(t)); } catch (e) {} } }
+    sendText: function (t) { if (dc && dc.readyState === 'open') { try { dc.send(String(t)); } catch (e) {} } },
+
+    /* ---- manual exchange: no broker at all, two short codes and a messenger ---- */
+    offerCode: function (cb) {
+      role = 'host';
+      newPc();
+      wireDc(pc.createDataChannel('island', { ordered: true }));
+      pc.createOffer()
+        .then(function (o) { return pc.setLocalDescription(o); })
+        .then(function () { return iceDone(pc); })
+        .then(function () { return pack(pc.localDescription.sdp); })
+        .then(function (code) { if (cb) { cb(code); } })
+        .catch(function () { if (cb) { cb(''); } });
+    },
+    answerCode: function (code, cb) {
+      role = 'guest';
+      unpack(code).then(function (sdp) {
+        newPc();
+        return pc.setRemoteDescription({ type: 'offer', sdp: sdp });
+      }).then(function () { return pc.createAnswer(); })
+        .then(function (a) { return pc.setLocalDescription(a); })
+        .then(function () { return iceDone(pc); })
+        .then(function () { return pack(pc.localDescription.sdp); })
+        .then(function (out) { if (cb) { cb(out); } })
+        .catch(function () { if (cb) { cb(''); } });
+    },
+    finishCode: function (code, cb) {
+      unpack(code).then(function (sdp) {
+        return pc.setRemoteDescription({ type: 'answer', sdp: sdp });
+      }).then(function () { if (cb) { cb(true); } })
+        .catch(function () { if (cb) { cb(false); } });
+    }
   };
+
+  /* a code carries the candidates too, so wait for gathering to finish */
+  function iceDone(conn) {
+    return new Promise(function (res) {
+      if (conn.iceGatheringState === 'complete') { res(); return; }
+      var t = setTimeout(res, 3000);
+      conn.addEventListener('icegatheringstatechange', function () {
+        if (conn.iceGatheringState === 'complete') { clearTimeout(t); res(); }
+      });
+    });
+  }
+
+  /* codes: gzip the SDP, then base64url. short enough to paste into a chat. */
+  function toB64(bytes) {
+    var s = '';
+    for (var i = 0; i < bytes.length; i++) { s += String.fromCharCode(bytes[i]); }
+    return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+  function fromB64(str) {
+    var s = String(str).replace(/-/g, '+').replace(/_/g, '/');
+    while (s.length % 4) { s += '='; }
+    var bin = atob(s), out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) { out[i] = bin.charCodeAt(i); }
+    return out;
+  }
+  function pack(sdp) {
+    var data = new TextEncoder().encode(sdp);
+    if (!window.CompressionStream) { return Promise.resolve(toB64(data)); }
+    var cs = new CompressionStream('gzip');
+    var w = cs.writable.getWriter();
+    w.write(data); w.close();
+    return new Response(cs.readable).arrayBuffer().then(function (buf) {
+      return '1' + toB64(new Uint8Array(buf));
+    });
+  }
+  function unpack(code) {
+    var str = String(code || '').trim();
+    if (str.charAt(0) !== '1') { return Promise.resolve(new TextDecoder().decode(fromB64(str))); }
+    var bytes = fromB64(str.slice(1));
+    var ds = new DecompressionStream('gzip');
+    var w = ds.writable.getWriter();
+    w.write(bytes); w.close();
+    return new Response(ds.readable).arrayBuffer().then(function (buf) {
+      return new TextDecoder().decode(new Uint8Array(buf));
+    });
+  }
 })();

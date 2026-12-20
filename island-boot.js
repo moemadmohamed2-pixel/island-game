@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2239';
+var PACK_VERSION = '2240';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -246,7 +246,20 @@ window.islandNet = (function () {
      says so instead of freezing on a stale character. */
   function relayIn(m) {
     lastPeer = Date.now(); everPeer = true;
-    if (m.k === 'hi') { everPeer = true; quietSay('متصل'); send({ k: 'p' }); return; }
+    if (m.k === 'hi') {
+      everPeer = true;
+      /* the host's island seed: a guest on another island reloads onto his, once,
+         instead of walking around a landscape the host cannot see */
+      if (role === 'guest' && m.seed && window.__islandSeed && String(m.seed) !== String(window.__islandSeed)) {
+        quietSay('بنتقل لجزيرة صاحبك');
+        var u = location.pathname + '?play=1&seed=' + m.seed + '&join=' + encodeURIComponent(room) + '&v=' + PACK_VERSION;
+        setTimeout(function () { location.replace(u); }, 1200);
+        return;
+      }
+      quietSay('متصل');
+      send({ k: 'p', seed: window.__islandSeed || 0 });
+      return;
+    }
     if (m.k === 'bye') { lastPeer = 0; quietSay('انقطع الاتصال'); return; }
     if (m.k === 'm' && onMsg) { try { onMsg(String(m.t)); } catch (e) {} }
   }
@@ -274,7 +287,7 @@ window.islandNet = (function () {
       quietSay('جاري التحضير');
       connect(function () {
         quietSay('الرمز: ' + room);
-        send({ k: 'hi' });
+        send({ k: 'hi', seed: window.__islandSeed || 0 });
         watch();
       });
     },
@@ -284,7 +297,7 @@ window.islandNet = (function () {
       if (roomKey.length < 12) { quietSay('الرمز ناقص'); return; }
       room = group(roomKey);
       quietSay('جاري الاتصال');
-      connect(function () { send({ k: 'hi' }); watch(); });
+      connect(function () { send({ k: 'hi', seed: window.__islandSeed || 0 }); watch(); });
     },
     sendText: function (t) { send({ k: 'm', t: String(t) }); },
     leaveRoom: function () { send({ k: 'bye' }); if (watchTimer) { clearInterval(watchTimer); watchTimer = null; } },

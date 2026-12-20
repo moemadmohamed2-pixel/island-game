@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2222';
+var PACK_VERSION = '2223';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -121,7 +121,23 @@ window.islandNet = (function () {
   var onStatus = null, onMsg = null;
 
   function say(s) { if (onStatus) { try { onStatus(String(s)); } catch (e) {} } }
-  function topic() { return 'island/' + room; }
+  function topic() { return 'island/v2/' + roomKey; }
+  /* room id: 16 random chars from an alphabet without look-alikes, so nobody
+     can find a room by guessing. The code he sends is the room id itself,
+     grouped for reading - no short code that maps to it. */
+  var ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  var roomKey = null, myId = null, lastPeer = 0, watchTimer = null, lastSaid = '';
+  function randRoom() {
+    var b = new Uint8Array(16), out = '';
+    window.crypto.getRandomValues(b);
+    for (var i = 0; i < b.length; i++) { out += ROOM_ALPHABET.charAt(b[i] % ROOM_ALPHABET.length); }
+    return out;
+  }
+  function group(code) {
+    var c = String(code).replace(/[^A-Z0-9]/gi, '').toUpperCase();
+    return (c.match(/.{1,4}/g) || []).join('-');
+  }
+  function quietSay(s) { if (s !== lastSaid) { lastSaid = s; say(s); } }
 
   function loadLib(cb) {
     if (window.mqtt) { cb(); return; }
@@ -151,8 +167,12 @@ window.islandNet = (function () {
       client.on('message', function (t, payload) {
         var m;
         try { m = JSON.parse(String(payload)); } catch (e) { return; }
+        if (m.from && m.from === myId) { return; }
+        if (m.k === 'hi' || m.k === 'bye' || m.k === 'p' || m.k === 'm') { relayIn(m); return; }
         handle(m);
       });
+      client.on('close', function () { quietSay('انقطع الاتصال'); });
+      client.on('offline', function () { quietSay('انقطع الاتصال'); });
       client.on('error', function () { say('خطأ في الشبكة'); });
     });
   }
@@ -199,34 +219,50 @@ window.islandNet = (function () {
       .catch(function () { say('تعذر الاتصال'); });
   }
 
+  /* relay path: every packet goes through the broker, nothing is peer to peer.
+     Presence is a 2.5 s tick; if the friend has been quiet for 7 s the screen
+     says so instead of freezing on a stale character. */
+  function relayIn(m) {
+    lastPeer = Date.now();
+    if (m.k === 'hi') { quietSay('متصل'); send({ k: 'hi' }); return; }
+    if (m.k === 'bye') { lastPeer = 0; quietSay('انقطع الاتصال'); return; }
+    if (m.k === 'm' && onMsg) { try { onMsg(String(m.t)); } catch (e) {} }
+  }
+  function watch() {
+    if (watchTimer) { clearInterval(watchTimer); }
+    lastPeer = 0;
+    watchTimer = setInterval(function () {
+      if (!client || !client.connected) { quietSay('انقطع الاتصال'); return; }
+      var age = lastPeer ? (Date.now() - lastPeer) : 999999;
+      if (age > 7000) { quietSay(role === 'host' ? 'بانتظار الصديق' : 'بانتظار الغرفة'); return; }
+      quietSay('متصل');
+    }, 2500);
+  }
+
   return {
     setStatusCallback: function (f) { onStatus = f; },
     setMessageCallback: function (f) { onMsg = f; },
     createRoom: function () {
       role = 'host';
-      room = String(Math.floor(1000 + Math.random() * 9000));
-      say('جاري التحضير');
+      roomKey = randRoom();
+      room = group(roomKey);
+      quietSay('جاري التحضير');
       connect(function () {
-        say('الرمز: ' + room);
-        newPc();
-        wireDc(pc.createDataChannel('island', { ordered: true }));
-        pc.createOffer()
-          .then(function (o) { return pc.setLocalDescription(o); })
-          .then(function () { send({ k: 'o', from: role, sdp: pc.localDescription.sdp }, true); })
-          .catch(function () { say('تعذر بدء الغرفة'); });
+        quietSay('الرمز: ' + room);
+        send({ k: 'hi' });
+        watch();
       });
     },
     joinRoom: function (code) {
       role = 'guest';
-      room = String(code || '').replace(/\D/g, '');
-      if (room.length < 4) { say('أدخل رمزاً من أربعة أرقام'); return; }
-      say('جاري الاتصال');
-      connect(function () { say('بانتظار الغرفة'); });
-      setTimeout(function () {
-        if (!dc || !dc.open) { say('لم يرد الصديق - تأكد من الرمز'); }
-      }, 15000);
+      roomKey = String(code || '').replace(/[^A-Z0-9]/gi, '').toUpperCase();
+      if (roomKey.length < 12) { quietSay('الرمز ناقص'); return; }
+      room = group(roomKey);
+      quietSay('جاري الاتصال');
+      connect(function () { send({ k: 'hi' }); watch(); });
     },
-    sendText: function (t) { if (dc && dc.readyState === 'open') { try { dc.send(String(t)); } catch (e) {} } },
+    sendText: function (t) { send({ k: 'm', t: String(t) }); },
+    leaveRoom: function () { send({ k: 'bye' }); if (watchTimer) { clearInterval(watchTimer); watchTimer = null; } },
 
     /* ---- manual exchange: no broker at all, two short codes and a messenger.
        Kept on its own connection objects so nothing here can disturb the

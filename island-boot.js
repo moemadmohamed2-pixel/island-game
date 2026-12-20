@@ -109,59 +109,146 @@ var PACK_VERSION = '2218';
   });
 })();
 
-/* ---- co-op transport (WebRTC through the free PeerJS broker) ---- */
+/* ---- co-op transport: WebRTC data channel, signalled over a free public MQTT
+   broker on WebSocket (HiveMQ, no key, no signup). The PeerJS cloud socket does
+   not open from every network; this one does. Room code in, direct connection
+   out, no server of ours and nothing to pay for. ---- */
 window.islandNet = (function () {
-  var peer = null, conn = null, onStatus = null, onMsg = null;
+  var BROKER = 'wss://broker.hivemq.com:8884/mqtt';
+  var ws = null, pc = null, dc = null, room = null, role = null;
+  var onStatus = null, onMsg = null, ready = false;
+
   function say(s) { if (onStatus) { try { onStatus(String(s)); } catch (e) {} } }
-  function loadPeer(cb) {
-    if (window.Peer) { cb(); return; }
-    var s = document.createElement('script');
-    s.src = 'https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js';
-    s.onload = function () { cb(); };
-    s.onerror = function () { say('\u062a\u0639\u0630\u0631 \u062a\u062d\u0645\u064a\u0644 \u0627\u0644\u0634\u0628\u0643\u0629'); };
-    document.head.appendChild(s);
+  function enc(s) { return new TextEncoder().encode(s); }
+  function dec(b) { return new TextDecoder().decode(b); }
+
+  function packet(type, body) {
+    var len = body.length, hdr = [type], d;
+    do { d = len % 128; len = Math.floor(len / 128); if (len > 0) { d |= 128; } hdr.push(d); } while (len > 0);
+    var out = new Uint8Array(hdr.length + body.length);
+    out.set(hdr, 0); out.set(body, hdr.length);
+    return out;
   }
-  function idFor(code) { return 'island-game-' + code; }
-  function wire(c) {
-    conn = c;
-    c.on('open', function () { say('\u0645\u062a\u0635\u0644'); });
-    c.on('data', function (d) { if (onMsg) { try { onMsg(typeof d === 'string' ? d : JSON.stringify(d)); } catch (e) {} } });
-    c.on('close', function () { say('\u0627\u0646\u0642\u0637\u0639 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); });
-    c.on('error', function () { say('\u062e\u0637\u0623 \u0641\u064a \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); });
+  function u16(n) { return [(n >> 8) & 255, n & 255]; }
+  function topic() { return 'island/' + room; }
+
+  function connect(cb) {
+    try { ws = new WebSocket(BROKER); } catch (e) { say('الشبكة غير متاحة'); return; }
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = function () {
+      var cid = enc('island' + Math.floor(Math.random() * 1e9));
+      var body = new Uint8Array(10 + 2 + cid.length);
+      body.set([0, 4, 77, 81, 84, 84, 4, 2, 0, 60], 0);   // MQTT 3.1.1, clean session, 60s keepalive
+      body.set(u16(cid.length), 10);
+      body.set(cid, 12);
+      ws.send(packet(0x10, body));
+      ready = true;
+      if (cb) { cb(); }
+    };
+    ws.onmessage = function (ev) { onPacket(new Uint8Array(ev.data)); };
+    ws.onerror = function () { say('خطأ في الشبكة'); };
+    ws.onclose = function () { ready = false; };
   }
+
+  function subscribe(t) {
+    var tb = enc(t);
+    var body = new Uint8Array(2 + 2 + tb.length + 1);
+    body.set([0, 1], 0);
+    body.set(u16(tb.length), 2);
+    body.set(tb, 4);
+    body[4 + tb.length] = 0;
+    ws.send(packet(0x82, body));
+  }
+
+  function publish(msg, retain) {
+    var tb = enc(topic()), mb = enc(msg);
+    var body = new Uint8Array(2 + tb.length + mb.length);
+    body.set(u16(tb.length), 0);
+    body.set(tb, 2);
+    body.set(mb, 2 + tb.length);
+    ws.send(packet(retain ? 0x31 : 0x30, body));
+  }
+
+  function onPacket(bytes) {
+    if (bytes.length < 2) { return; }
+    var type = bytes[0] >> 4;
+    var i = 1, len = 0, mul = 1, d;
+    do { d = bytes[i++]; len += (d & 127) * mul; mul *= 128; } while (d & 128);
+    if (type !== 3) { return; }                        // only PUBLISH matters here
+    var tl = (bytes[i] << 8) | bytes[i + 1]; i += 2;
+    i += tl;                                            // skip the topic, we know it
+    var payload = dec(bytes.slice(i));
+    var m;
+    try { m = JSON.parse(payload); } catch (e) { return; }
+    if (m.from === role) { return; }
+    if (m.k === 'o' && role === 'guest') { acceptOffer(m.sdp); }
+    else if (m.k === 'a' && role === 'host') { if (pc) { pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(function () {}); } }
+    else if (m.k === 'c') { if (pc) { pc.addIceCandidate(m.c).catch(function () {}); } }
+  }
+
+  function newPc() {
+    pc = new RTCPeerConnection({
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    });
+    pc.onicecandidate = function (e) {
+      if (e.candidate) { publish(JSON.stringify({ k: 'c', from: role, c: e.candidate }), false); }
+    };
+    pc.ondatachannel = function (e) { wireDc(e.channel); };
+    pc.onconnectionstatechange = function () {
+      if (pc.connectionState === 'failed') { say('تعذر الاتصال المباشر'); }
+    };
+    return pc;
+  }
+
+  function wireDc(ch) {
+    dc = ch;
+    ch.onopen = function () { say('متصل'); };
+    ch.onmessage = function (e) { if (onMsg) { try { onMsg(String(e.data)); } catch (err) {} } };
+    ch.onclose = function () { say('انقطع الاتصال'); };
+  }
+
+  function acceptOffer(sdp) {
+    newPc();
+    pc.setRemoteDescription({ type: 'offer', sdp: sdp })
+      .then(function () { return pc.createAnswer(); })
+      .then(function (a) { return pc.setLocalDescription(a); })
+      .then(function () { publish(JSON.stringify({ k: 'a', from: role, sdp: pc.localDescription.sdp }), false); })
+      .catch(function () { say('تعذر الاتصال'); });
+  }
+
   return {
     setStatusCallback: function (f) { onStatus = f; },
     setMessageCallback: function (f) { onMsg = f; },
     createRoom: function () {
-      say('\u062c\u0627\u0631\u064a \u0627\u0644\u062a\u062d\u0636\u064a\u0631');
-      loadPeer(function () {
-        var code = String(Math.floor(1000 + Math.random() * 9000));
-        try { peer = new Peer(idFor(code), { debug: 0 }); }
-        catch (e) { say('\u062a\u0639\u0630\u0631 \u0628\u062f\u0621 \u0627\u0644\u063a\u0631\u0641\u0629'); return; }
-        if (peer.open) { say('\u0627\u0644\u0631\u0645\u0632: ' + code); }
-        else { peer.on('open', function () { say('\u0627\u0644\u0631\u0645\u0632: ' + code); }); }
-        peer.on('connection', function (c) { wire(c); });
-        peer.on('error', function (e) { say('\u062e\u0637\u0623: ' + (e && e.type ? e.type : '\u0634\u0628\u0643\u0629')); });
+      role = 'host';
+      room = String(Math.floor(1000 + Math.random() * 9000));
+      say('جاري التحضير');
+      connect(function () {
+        subscribe(topic());
+        say('الرمز: ' + room);
+        setTimeout(function () {
+          newPc();
+          wireDc(pc.createDataChannel('island', { ordered: true }));
+          pc.createOffer()
+            .then(function (o) { return pc.setLocalDescription(o); })
+            .then(function () { publish(JSON.stringify({ k: 'o', from: role, sdp: pc.localDescription.sdp }), true); })
+            .catch(function () { say('تعذر بدء الغرفة'); });
+        }, 900);
       });
     },
     joinRoom: function (code) {
-      code = String(code || '').replace(/\D/g, '');
-      if (code.length < 4) { say('\u0623\u062f\u062e\u0644 \u0631\u0645\u0632\u0627\u064b \u0645\u0646 \u0623\u0631\u0628\u0639\u0629 \u0623\u0631\u0642\u0627\u0645'); return; }
-      say('\u062c\u0627\u0631\u064a \u0627\u0644\u0627\u062a\u0635\u0627\u0644');
-      loadPeer(function () {
-        try { peer = new Peer({ debug: 0 }); } catch (e) { say('\u062a\u0639\u0630\u0631 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); return; }
-        var go = function () {
-          try { wire(peer.connect(idFor(code), { reliable: true })); }
-          catch (e) { say('\u0641\u0634\u0644 \u0627\u0644\u0627\u062a\u0635\u0627\u0644'); }
-        };
-        // the open event can land before the handler is attached on a warm socket
-        if (peer.open) { go(); } else { peer.on('open', go); }
-        peer.on('error', function (e) { say('\u0641\u0634\u0644 \u0627\u0644\u0627\u062a\u0635\u0627\u0644: ' + (e && e.type ? e.type : '\u0634\u0628\u0643\u0629')); });
-        setTimeout(function () {
-          if (!conn || !conn.open) { say('\u0644\u0645 \u064a\u0631\u062f \u0627\u0644\u0635\u062f\u064a\u0642 - \u062a\u0623\u0643\u062f \u0645\u0646 \u0627\u0644\u0631\u0645\u0632'); }
-        }, 12000);
-      });
+      role = 'guest';
+      room = String(code || '').replace(/\D/g, '');
+      if (room.length < 4) { say('أدخل رمزاً من أربعة أرقام'); return; }
+      say('جاري الاتصال');
+      connect(function () { subscribe(topic()); });
+      setTimeout(function () {
+        if (!dc || !dc.open) { say('لم يرد الصديق - تأكد من الرمز'); }
+      }, 15000);
     },
-    sendText: function (t) { if (conn && conn.open) { try { conn.send(String(t)); } catch (e) {} } }
+    sendText: function (t) { if (dc && dc.readyState === 'open') { try { dc.send(String(t)); } catch (e) {} } }
   };
 })();

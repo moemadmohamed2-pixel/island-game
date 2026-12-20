@@ -1,3 +1,21 @@
+/* Bump PACK_VERSION with every build. GitHub serves the game pack with a long
+   cache and Chrome keeps it, so a phone could run yesterday's pack against
+   today's page. Appending the build to the pack request makes every deploy
+   reach the device on the next load. */
+var PACK_VERSION = '2214';
+(function () {
+  var orig = window.fetch;
+  window.fetch = function (input, init) {
+    try {
+      var url = (typeof input === 'string') ? input : (input && input.url);
+      if (url && url.indexOf('index.pck') >= 0 && url.indexOf('pv=') < 0) {
+        url = url + (url.indexOf('?') >= 0 ? '&' : '?') + 'pv=' + PACK_VERSION;
+        return orig.call(window, url, init);
+      }
+    } catch (e) {}
+    return orig.call(window, input, init);
+  };
+})();
 /* جزيرة - page boot: fullscreen, rotate prompt, offline cache, install button. */
 (function () {
   var FS_LABEL = '\u0645\u0644\u0621 \u0627\u0644\u0634\u0627\u0634\u0629';   /* ملء الشاشة */

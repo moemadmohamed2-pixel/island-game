@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2223';
+var PACK_VERSION = '2224';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -151,8 +151,9 @@ window.islandNet = (function () {
   function connect(cb) {
     loadLib(function () {
       try {
+        myId = 'p' + Math.random().toString(16).slice(2, 10) + Date.now().toString(36);
         client = window.mqtt.connect(BROKER, {
-          clientId: 'island_' + Math.random().toString(16).slice(2, 10),
+          clientId: 'island_' + myId,
           keepalive: 30,
           clean: true,
           reconnectPeriod: 0,
@@ -177,8 +178,11 @@ window.islandNet = (function () {
     });
   }
 
+  /* every packet carries who sent it, so the broker handing us back our own
+     message cannot be mistaken for the friend arriving. */
   function send(obj, retain) {
     if (!client || !client.connected) { return; }
+    obj.from = myId;
     client.publish(topic(), JSON.stringify(obj), { qos: 0, retain: !!retain });
   }
 
@@ -224,7 +228,7 @@ window.islandNet = (function () {
      says so instead of freezing on a stale character. */
   function relayIn(m) {
     lastPeer = Date.now();
-    if (m.k === 'hi') { quietSay('متصل'); send({ k: 'hi' }); return; }
+    if (m.k === 'hi') { quietSay('متصل'); return; }
     if (m.k === 'bye') { lastPeer = 0; quietSay('انقطع الاتصال'); return; }
     if (m.k === 'm' && onMsg) { try { onMsg(String(m.t)); } catch (e) {} }
   }

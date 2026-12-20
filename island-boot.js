@@ -109,82 +109,63 @@ var PACK_VERSION = '2218';
   });
 })();
 
-/* ---- co-op transport: WebRTC data channel, signalled over a free public MQTT
-   broker on WebSocket (HiveMQ, no key, no signup). The PeerJS cloud socket does
-   not open from every network; this one does. Room code in, direct connection
-   out, no server of ours and nothing to pay for. ---- */
+/* ---- co-op transport: WebRTC data channel, signalled over the free HiveMQ
+   public MQTT broker on WebSocket. mqtt.js does the packet writing; we only
+   move an offer, an answer and ICE candidates over a topic named after the
+   room code. No server of ours, no key, nothing to pay for. ---- */
 window.islandNet = (function () {
   var BROKER = 'wss://broker.hivemq.com:8884/mqtt';
-  var ws = null, pc = null, dc = null, room = null, role = null;
-  var onStatus = null, onMsg = null, ready = false;
+  var MQTT_SRC = 'https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js';
+  var client = null, pc = null, dc = null, room = null, role = null;
+  var onStatus = null, onMsg = null;
 
   function say(s) { if (onStatus) { try { onStatus(String(s)); } catch (e) {} } }
-  function enc(s) { return new TextEncoder().encode(s); }
-  function dec(b) { return new TextDecoder().decode(b); }
-
-  function packet(type, body) {
-    var len = body.length, hdr = [type], d;
-    do { d = len % 128; len = Math.floor(len / 128); if (len > 0) { d |= 128; } hdr.push(d); } while (len > 0);
-    var out = new Uint8Array(hdr.length + body.length);
-    out.set(hdr, 0); out.set(body, hdr.length);
-    return out;
-  }
-  function u16(n) { return [(n >> 8) & 255, n & 255]; }
   function topic() { return 'island/' + room; }
 
+  function loadLib(cb) {
+    if (window.mqtt) { cb(); return; }
+    var s = document.createElement('script');
+    s.src = MQTT_SRC;
+    s.onload = function () { cb(); };
+    s.onerror = function () { say('تعذر تحميل الشبكة'); };
+    document.head.appendChild(s);
+  }
+
   function connect(cb) {
-    // the broker only speaks MQTT if the socket asks for the mqtt subprotocol
-    try { ws = new WebSocket(BROKER, ['mqtt']); } catch (e) { say('الشبكة غير متاحة'); return; }
-    ws.binaryType = 'arraybuffer';
-    ws.onopen = function () {
-      var cid = enc('island' + Math.floor(Math.random() * 1e9));
-      var body = new Uint8Array(10 + 2 + cid.length);
-      body.set([0, 4, 77, 81, 84, 84, 4, 2, 0, 60], 0);   // MQTT 3.1.1, clean session, 60s keepalive
-      body.set(u16(cid.length), 10);
-      body.set(cid, 12);
-      ws.send(packet(0x10, body));
-      ready = true;
-      if (cb) { cb(); }
-    };
-    ws.onmessage = function (ev) { onPacket(new Uint8Array(ev.data)); };
-    ws.onerror = function () { say('خطأ في الشبكة'); };
-    ws.onclose = function () { ready = false; };
+    loadLib(function () {
+      try {
+        client = window.mqtt.connect(BROKER, {
+          clientId: 'island_' + Math.random().toString(16).slice(2, 10),
+          keepalive: 30,
+          clean: true,
+          reconnectPeriod: 0,
+          connectTimeout: 12000,
+          protocolVersion: 4
+        });
+      } catch (e) { say('الشبكة غير متاحة'); return; }
+      client.on('connect', function () {
+        client.subscribe(topic(), { qos: 0 });
+        if (cb) { cb(); }
+      });
+      client.on('message', function (t, payload) {
+        var m;
+        try { m = JSON.parse(String(payload)); } catch (e) { return; }
+        handle(m);
+      });
+      client.on('error', function () { say('خطأ في الشبكة'); });
+    });
   }
 
-  function subscribe(t) {
-    var tb = enc(t);
-    var body = new Uint8Array(2 + 2 + tb.length + 1);
-    body.set([0, 1], 0);
-    body.set(u16(tb.length), 2);
-    body.set(tb, 4);
-    body[4 + tb.length] = 0;
-    ws.send(packet(0x82, body));
+  function send(obj, retain) {
+    if (!client || !client.connected) { return; }
+    client.publish(topic(), JSON.stringify(obj), { qos: 0, retain: !!retain });
   }
 
-  function publish(msg, retain) {
-    var tb = enc(topic()), mb = enc(msg);
-    var body = new Uint8Array(2 + tb.length + mb.length);
-    body.set(u16(tb.length), 0);
-    body.set(tb, 2);
-    body.set(mb, 2 + tb.length);
-    ws.send(packet(retain ? 0x31 : 0x30, body));
-  }
-
-  function onPacket(bytes) {
-    if (bytes.length < 2) { return; }
-    var type = bytes[0] >> 4;
-    var i = 1, len = 0, mul = 1, d;
-    do { d = bytes[i++]; len += (d & 127) * mul; mul *= 128; } while (d & 128);
-    if (type !== 3) { return; }                        // only PUBLISH matters here
-    var tl = (bytes[i] << 8) | bytes[i + 1]; i += 2;
-    i += tl;                                            // skip the topic, we know it
-    var payload = dec(bytes.slice(i));
-    var m;
-    try { m = JSON.parse(payload); } catch (e) { return; }
+  function handle(m) {
     if (m.from === role) { return; }
     if (m.k === 'o' && role === 'guest') { acceptOffer(m.sdp); }
     else if (m.k === 'a' && role === 'host') { if (pc) { pc.setRemoteDescription({ type: 'answer', sdp: m.sdp }).catch(function () {}); } }
-    else if (m.k === 'c') { if (pc) { pc.addIceCandidate(m.c).catch(function () {}); } }
+    else if (m.k === 'c' && pc) { pc.addIceCandidate(m.c).catch(function () {}); }
   }
 
   function newPc() {
@@ -194,13 +175,9 @@ window.islandNet = (function () {
         { urls: 'stun:stun1.l.google.com:19302' }
       ]
     });
-    pc.onicecandidate = function (e) {
-      if (e.candidate) { publish(JSON.stringify({ k: 'c', from: role, c: e.candidate }), false); }
-    };
+    pc.onicecandidate = function (e) { if (e.candidate) { send({ k: 'c', from: role, c: e.candidate }); } };
     pc.ondatachannel = function (e) { wireDc(e.channel); };
-    pc.onconnectionstatechange = function () {
-      if (pc.connectionState === 'failed') { say('تعذر الاتصال المباشر'); }
-    };
+    pc.onconnectionstatechange = function () { if (pc.connectionState === 'failed') { say('تعذر الاتصال المباشر'); } };
     return pc;
   }
 
@@ -212,11 +189,12 @@ window.islandNet = (function () {
   }
 
   function acceptOffer(sdp) {
+    if (pc) { return; }
     newPc();
     pc.setRemoteDescription({ type: 'offer', sdp: sdp })
       .then(function () { return pc.createAnswer(); })
       .then(function (a) { return pc.setLocalDescription(a); })
-      .then(function () { publish(JSON.stringify({ k: 'a', from: role, sdp: pc.localDescription.sdp }), false); })
+      .then(function () { send({ k: 'a', from: role, sdp: pc.localDescription.sdp }); })
       .catch(function () { say('تعذر الاتصال'); });
   }
 
@@ -228,16 +206,13 @@ window.islandNet = (function () {
       room = String(Math.floor(1000 + Math.random() * 9000));
       say('جاري التحضير');
       connect(function () {
-        subscribe(topic());
         say('الرمز: ' + room);
-        setTimeout(function () {
-          newPc();
-          wireDc(pc.createDataChannel('island', { ordered: true }));
-          pc.createOffer()
-            .then(function (o) { return pc.setLocalDescription(o); })
-            .then(function () { publish(JSON.stringify({ k: 'o', from: role, sdp: pc.localDescription.sdp }), true); })
-            .catch(function () { say('تعذر بدء الغرفة'); });
-        }, 900);
+        newPc();
+        wireDc(pc.createDataChannel('island', { ordered: true }));
+        pc.createOffer()
+          .then(function (o) { return pc.setLocalDescription(o); })
+          .then(function () { send({ k: 'o', from: role, sdp: pc.localDescription.sdp }, true); })
+          .catch(function () { say('تعذر بدء الغرفة'); });
       });
     },
     joinRoom: function (code) {
@@ -245,7 +220,7 @@ window.islandNet = (function () {
       room = String(code || '').replace(/\D/g, '');
       if (room.length < 4) { say('أدخل رمزاً من أربعة أرقام'); return; }
       say('جاري الاتصال');
-      connect(function () { subscribe(topic()); });
+      connect(function () { say('بانتظار الغرفة'); });
       setTimeout(function () {
         if (!dc || !dc.open) { say('لم يرد الصديق - تأكد من الرمز'); }
       }, 15000);

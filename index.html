@@ -102,36 +102,11 @@ body {
 <style>
 html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0f14;overscroll-behavior:none;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 canvas{display:block;touch-action:none;width:100%!important;height:100%!important}
+#island-install{position:fixed;top:52px;right:8px;z-index:99999;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(10,14,20,.72);color:#8ef0c0;font:600 14px system-ui,-apple-system,sans-serif;cursor:pointer}
 #island-fs{position:fixed;top:8px;right:8px;z-index:99999;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.35);background:rgba(10,14,20,.72);color:#ffd166;font:600 14px system-ui,-apple-system,sans-serif;cursor:pointer}
 #island-rot{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:#0b0f14;color:#ffd166;font:600 20px system-ui,-apple-system,sans-serif;z-index:99998;text-align:center;padding:24px;line-height:1.6}
 </style>
-<script>
-(function(){
-  function ready(fn){ if(document.readyState!=='loading'){fn();} else {document.addEventListener('DOMContentLoaded',fn);} }
-  function stopScroll(e){ if(e.cancelable){ e.preventDefault(); } }
-  document.addEventListener('touchmove', stopScroll, {passive:false});
-  document.addEventListener('gesturestart', stopScroll, {passive:false});
-  document.addEventListener('dblclick', stopScroll, {passive:false});
-  ready(function(){
-    var b=document.createElement('button');
-    b.id='island-fs'; b.type='button'; b.textContent='          ';
-    b.addEventListener('click', function(){
-      var el=document.documentElement;
-      var p = el.requestFullscreen ? el.requestFullscreen() : (el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null);
-      if(p&&p.catch){ p.catch(function(){}); }
-      try{ if(screen.orientation && screen.orientation.lock){ screen.orientation.lock('landscape').catch(function(){}); } }catch(err){}
-      setTimeout(function(){ window.dispatchEvent(new Event('resize')); }, 600);
-      b.style.display='none';
-    });
-    document.body.appendChild(b);
-    var r=document.createElement('div');
-    r.id='island-rot'; r.textContent='                        ';
-    document.body.appendChild(r);
-    function orient(){ r.style.display = (window.innerHeight > window.innerWidth) ? 'flex' : 'none'; }
-    window.addEventListener('resize', orient); window.addEventListener('orientationchange', function(){ setTimeout(orient,300); }); orient();
-  });
-})();
-</script>
+<script src="island-boot.js"></script>
 	</head>
 	<body>
 		<canvas id="canvas">

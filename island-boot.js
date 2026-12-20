@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2240';
+var PACK_VERSION = '2241';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -246,6 +246,12 @@ window.islandNet = (function () {
      says so instead of freezing on a stale character. */
   function relayIn(m) {
     lastPeer = Date.now(); everPeer = true;
+    if (role === 'guest' && m.seed && window.__islandSeed && String(m.seed) !== String(window.__islandSeed)) {
+      quietSay('بنتقل لجزيرة صاحبك');
+      var uu = location.pathname + '?play=1&seed=' + m.seed + '&join=' + encodeURIComponent(room) + '&v=' + PACK_VERSION;
+      setTimeout(function () { location.replace(uu); }, 1200);
+      return;
+    }
     if (m.k === 'hi') {
       everPeer = true;
       /* the host's island seed: a guest on another island reloads onto his, once,

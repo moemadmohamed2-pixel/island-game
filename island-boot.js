@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2224';
+var PACK_VERSION = '2225';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -126,7 +126,7 @@ window.islandNet = (function () {
      can find a room by guessing. The code he sends is the room id itself,
      grouped for reading - no short code that maps to it. */
   var ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  var roomKey = null, myId = null, lastPeer = 0, watchTimer = null, lastSaid = '';
+  var roomKey = null, myId = null, lastPeer = 0, watchTimer = null, lastSaid = '', everPeer = false;
   function randRoom() {
     var b = new Uint8Array(16), out = '';
     window.crypto.getRandomValues(b);
@@ -172,8 +172,8 @@ window.islandNet = (function () {
         if (m.k === 'hi' || m.k === 'bye' || m.k === 'p' || m.k === 'm') { relayIn(m); return; }
         handle(m);
       });
-      client.on('close', function () { quietSay('انقطع الاتصال'); });
-      client.on('offline', function () { quietSay('انقطع الاتصال'); });
+      client.on('close', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
+      client.on('offline', function () { if (everPeer) { quietSay('انقطع الاتصال'); } });
       client.on('error', function () { say('خطأ في الشبكة'); });
     });
   }
@@ -227,8 +227,8 @@ window.islandNet = (function () {
      Presence is a 2.5 s tick; if the friend has been quiet for 7 s the screen
      says so instead of freezing on a stale character. */
   function relayIn(m) {
-    lastPeer = Date.now();
-    if (m.k === 'hi') { quietSay('متصل'); return; }
+    lastPeer = Date.now(); everPeer = true;
+    if (m.k === 'hi') { everPeer = true; quietSay('متصل'); send({ k: 'p' }); return; }
     if (m.k === 'bye') { lastPeer = 0; quietSay('انقطع الاتصال'); return; }
     if (m.k === 'm' && onMsg) { try { onMsg(String(m.t)); } catch (e) {} }
   }

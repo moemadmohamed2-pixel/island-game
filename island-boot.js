@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2226';
+var PACK_VERSION = '2227';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {

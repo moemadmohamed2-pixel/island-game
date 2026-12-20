@@ -1,5 +1,5 @@
 /* جزيرة - offline cache. CACHE must be bumped whenever the build changes. */
-var CACHE = 'island-2203';
+var CACHE = 'island-2204';
 var SHELL = ['./', './index.html', './index.js', './index.icon.png',
              './index.apple-touch-icon.png', './index.audio.worklet.js',
              './index.audio.position.worklet.js', './manifest.json',
@@ -34,7 +34,9 @@ self.addEventListener('fetch', function (e) {
     var hit = await c.match(req, { ignoreSearch: true });
     if (hit) { return hit; }
     try {
-      var res = await fetch(req);
+      /* revalidate with the server: GitHub serves these with a 10 min max-age,
+         and a plain fetch here can store a stale pack */
+      var res = await fetch(req, { cache: 'no-cache' });
       /* only whole, same-origin 200s are safe to store (never a 206 range reply) */
       if (res && res.status === 200 && res.type === 'basic' && !req.headers.get('range')) {
         c.put(req, res.clone()).catch(function () {});

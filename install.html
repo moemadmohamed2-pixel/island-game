@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>جزيرة - تنزيل اللعبة</title>
+<style>
+  :root { color-scheme: dark; }
+  body {
+    margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: #0d1117; color: #e6edf3;
+    font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif;
+    padding: 24px; box-sizing: border-box;
+  }
+  .card { width: 100%; max-width: 460px; text-align: center; }
+  h1 { font-size: 24px; margin: 0 0 6px; font-weight: 700; }
+  p  { font-size: 15px; line-height: 1.7; color: #9aa7b4; margin: 0 0 18px; }
+  button {
+    width: 100%; padding: 16px 20px; font-size: 18px; font-weight: 700;
+    border: 0; border-radius: 14px; background: #2ea043; color: #fff;
+    cursor: pointer; font-family: inherit;
+  }
+  button:disabled { background: #2b3a2f; color: #7d8c82; cursor: default; }
+  .bar { height: 8px; border-radius: 6px; background: #1c2530; overflow: hidden; margin: 18px 0 10px; }
+  .bar > i { display: block; height: 100%; width: 0; background: #2ea043; transition: width .2s; }
+  .status { font-size: 14px; color: #9aa7b4; min-height: 22px; }
+  .steps { text-align: right; font-size: 14px; line-height: 1.9; color: #9aa7b4; margin-top: 22px; }
+  .steps b { color: #e6edf3; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h1>جزيرة</h1>
+    <p>اللعبة كاملة في ملف واحد. نزّله وبعدين افتحه عشان يتثبّت على الموبايل.</p>
+    <button id="go" type="button">نزّل اللعبة</button>
+    <div class="bar"><i id="fill"></i></div>
+    <div class="status" id="status"></div>
+    <div class="steps">
+      <b>بعد التنزيل:</b><br>
+      1. افتح الملف من مجلد التنزيلات.<br>
+      2. لو الموبايل سأل، اسمح بالتثبيت من هذا المصدر.<br>
+      3. ثبّت، وافتح اللعبة من الشاشة الرئيسية.
+    </div>
+  </div>
+<script>
+(function () {
+  var BUILD = '2260';
+  var PARTS = ['island-' + BUILD + '.part1', 'island-' + BUILD + '.part2', 'island-' + BUILD + '.part3'];
+  var TOTAL = 44410079;
+  var NAME = 'island-' + BUILD + '.apk';
+  var btn = document.getElementById('go');
+  var fill = document.getElementById('fill');
+  var status = document.getElementById('status');
+
+  function say(t) { status.textContent = t; }
+
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    say('بننزّل... 0%');
+    var chunks = [];
+    var got = 0;
+    var i = 0;
+
+    function next() {
+      if (i >= PARTS.length) { done(); return; }
+      var url = PARTS[i] + '?t=' + Date.now();
+      fetch(url, { cache: 'no-store' })
+        .then(function (r) {
+          if (!r.ok) { throw new Error('HTTP ' + r.status); }
+          return r.arrayBuffer();
+        })
+        .then(function (buf) {
+          chunks.push(buf);
+          got += buf.byteLength;
+          i += 1;
+          var pct = Math.min(100, Math.round(got / TOTAL * 100));
+          fill.style.width = pct + '%';
+          say('بننزّل... ' + pct + '%');
+          next();
+        })
+        .catch(function (e) {
+          btn.disabled = false;
+          say('التنزيل وقف: ' + e.message + ' - جرّب تاني');
+        });
+    }
+
+    function done() {
+      var blob = new Blob(chunks, { type: 'application/vnd.android.package-archive' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = NAME;
+      document.body.appendChild(a);
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
+      fill.style.width = '100%';
+      say('خلص: ' + Math.round(blob.size / 1048576) + ' ميجا. افتح الملف عشان يتثبّت.');
+    }
+
+    next();
+  });
+})();
+</script>
+</body>
+</html>

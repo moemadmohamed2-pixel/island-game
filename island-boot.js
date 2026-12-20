@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2247';
+var PACK_VERSION = '2249';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -56,6 +56,42 @@ var PACK_VERSION = '2247';
     });
     document.body.appendChild(fs);
     if (standalone()) { fs.style.display = 'none'; }
+
+    /* ---- start over: wipe the local save and open at the wreck ----
+       The game keeps its world in IndexedDB (Godot's user://), so a save from
+       an earlier session quietly restores the old inland spot and the beach
+       opening never shows. This clears it and reloads into the opening. */
+    var reset = document.createElement('button');
+    reset.id = 'island-reset'; reset.type = 'button';
+    reset.textContent = '\u0645\u0646 \u062c\u062f\u064a\u062f';  /* من جديد */
+    reset.style.cssText = 'position:fixed;top:8px;left:8px;z-index:2147483000;' +
+      'padding:8px 14px;border:0;border-radius:10px;background:rgba(18,22,28,.82);' +
+      'color:#fff;font:600 15px system-ui,sans-serif;direction:rtl;cursor:pointer';
+    reset.addEventListener('click', function () {
+      if (reset.disabled) { return; }
+      reset.disabled = true; reset.textContent = '...';
+      var done = function () {
+        try { localStorage.clear(); } catch (e) {}
+        var u = location.pathname + '?play=1&v=' + PACK_VERSION + '&r=' + Date.now();
+        location.replace(u);
+      };
+      var del = function () {
+        if (!window.indexedDB || !indexedDB.databases) { done(); return; }
+        indexedDB.databases().then(function (ds) {
+          var left = ds.length;
+          if (!left) { done(); return; }
+          ds.forEach(function (d) {
+            var q = indexedDB.deleteDatabase(d.name);
+            var fin = function () { left -= 1; if (left <= 0) { done(); } };
+            q.onsuccess = fin; q.onerror = fin; q.onblocked = fin;
+          });
+          setTimeout(function () { if (left > 0) { done(); } }, 2500);
+        }).catch(done);
+      };
+      del();
+    });
+    document.body.appendChild(reset);
+    if (location.search.indexOf('play=1') >= 0) { reset.style.display = 'none'; }
 
     /* ---- rotate prompt ---- */
     var rot = document.createElement('div');

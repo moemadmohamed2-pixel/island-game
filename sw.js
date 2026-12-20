@@ -1,5 +1,5 @@
 /* جزيرة - offline cache. CACHE must be bumped whenever the build changes. */
-var CACHE = 'island-2204';
+var CACHE = 'island-2205';
 var SHELL = ['./', './index.html', './index.js', './index.icon.png',
              './index.apple-touch-icon.png', './index.audio.worklet.js',
              './index.audio.position.worklet.js', './manifest.json',

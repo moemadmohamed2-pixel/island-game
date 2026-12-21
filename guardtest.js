@@ -98,14 +98,7 @@ var PACK_VERSION = '2284';
        ever and the only way out is clearing site data by hand. If the game has
        not reported itself running after a while, put the way out on screen. */
     var guardShown = false;
-    function esc(s) {
-      var out = '';
-      for (var i = 0; i < s.length; i++) {
-        var c = s.charCodeAt(i);
-        out += (c < 128) ? s.charAt(i) : '\\u' + ('000' + c.toString(16)).slice(-4);
-      }
-      return out;
-    }
+    function esc(s) { return s; }
     function showGuard() {
       if (guardShown || window.__build) { return; }
       guardShown = true;

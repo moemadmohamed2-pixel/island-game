@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2316 web"
+const BUILD_TAG := "GAME_BUILD 2317 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2387,6 +2387,9 @@ func _bench_flags() -> void:
 		if huv.is_valid_float():
 			stats["hunger"] = float(huv)
 			print("HUNGER_OVERRIDE ", huv)
+	if q.find("cropfast=1") >= 0:
+		crop_secs = 4.0
+		print("CROPFAST 4s")
 	if q.find("crop=1") >= 0:
 		call_deferred("_spawn_test_crop")
 	if q.find("door=1") >= 0:
@@ -3789,6 +3792,7 @@ func _revive() -> void:
 		JavaScriptBridge.eval("window.__down=0;window.__rev=%d;" % revives, true)
 
 
+var crop_secs := 45.0
 const CROP_SECS := 45.0
 
 func _crop_tick(delta: float) -> void:
@@ -3799,7 +3803,7 @@ func _crop_tick(delta: float) -> void:
 			continue
 		var g: float = float(b.get("grow", 0.0))
 		if g < 1.0:
-			g = minf(1.0, g + delta / CROP_SECS)
+			g = minf(1.0, g + delta / crop_secs)
 			b["grow"] = g
 			var node = b.get("node")
 			if node != null and is_instance_valid(node):
@@ -3818,7 +3822,7 @@ func _crop_tick(delta: float) -> void:
 
 func hit_crop(n: Dictionary) -> void:
 	if not bool(n.get("ready", false)):
-		var left := int(ceil((1.0 - float(n.get("grow", 0.0))) * CROP_SECS))
+		var left := int(ceil((1.0 - float(n.get("grow", 0.0))) * crop_secs))
 		_say("الزرع لسه بيطلع - فاضل " + str(left) + " ث", 2.5)
 		if audio != null:
 			audio.play("swing")

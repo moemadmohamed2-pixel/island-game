@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2325 web"
+const BUILD_TAG := "GAME_BUILD 2326 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -3287,6 +3287,10 @@ func _update_animals(delta: float) -> void:
 					" fire=", snappedf(df, 0.1), " state=", a["state"])
 			if str(a.get("hunt", "")) == "telegraph":
 				speed = 0.0
+			elif str(a.get("hunt", "")) == "charge" and d > want_d:
+				# the charge is a lunge, not a stroll: he covers the gap in the beat
+				# you were given, so running or swinging is a real choice
+				speed = base_speed * 1.9
 			if bool(a.get("pinned", false)):
 				# debug photo staging: hold still where it was put
 				a["state"] = "watch"

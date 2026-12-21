@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2314 web"
+const BUILD_TAG := "GAME_BUILD 2315 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2378,6 +2378,15 @@ func _bench_flags() -> void:
 		if hv.is_valid_float():
 			stats["hp"] = float(hv)
 			print("HP_OVERRIDE ", hv)
+	var hui := q.find("hunger=")
+	if hui >= 0:
+		var huv := q.substr(hui + 7)
+		var hue := huv.find("&")
+		if hue >= 0:
+			huv = huv.substr(0, hue)
+		if huv.is_valid_float():
+			stats["hunger"] = float(huv)
+			print("HUNGER_OVERRIDE ", huv)
 	if q.find("crop=1") >= 0:
 		call_deferred("_spawn_test_crop")
 	if q.find("door=1") >= 0:
@@ -2553,6 +2562,7 @@ func _perf_tick(delta: float) -> void:
 			if a is Dictionary and bool(a.get("predator", false)):
 				var ap: Vector3 = a.get("pos", Vector3.ZERO)
 				wd = minf(wd, Vector2(ap.x - pp.x, ap.z - pp.z).length())
+		JavaScriptBridge.eval("window.__hunger=%.1f;window.__thirst=%.1f;" % [float(stats["hunger"]), float(stats["thirst"])], true)
 		JavaScriptBridge.eval("window.__hp=%.1f;window.__wolfd=%.1f;window.__nearfire=%d;window.__lh={x:%.1f,z:%.1f};window.__down=%d;window.__rev=%d;" % [float(stats["hp"]), wd, 1 if _near_fire() else 0, lighthouse_pos.x, lighthouse_pos.z, 1 if down else 0, revives], true)
 	var cg := -1.0
 	var cr := 0
@@ -3764,7 +3774,7 @@ func _crop_tick(delta: float) -> void:
 			b["grow"] = g
 			var node = b.get("node")
 			if node != null and is_instance_valid(node):
-				var bush = node.get_node_or_null("bush")
+				var bush = node.get_node_or_null("leaves")
 				if bush != null and bush is Node3D:
 					(bush as Node3D).scale = Vector3.ONE * (0.45 + 0.55 * g)
 		if g >= 1.0 and not bool(b.get("ready", false)):
@@ -4120,33 +4130,63 @@ func _piece_mesh(k: String) -> MeshInstance3D:
 		g.set_meta("yoff", 0.56)
 		return g
 	if k == "crop":
-		var soil := MeshInstance3D.new()
-		var sb3 := BoxMesh.new()
-		sb3.size = Vector3(1.2, 0.16, 1.2)
-		soil.mesh = sb3
-		soil.material_override = _mat_c(Color(0.34, 0.24, 0.14), 1.0)
-		g.add_child(soil)
-		var bush := MeshInstance3D.new()
-		var bb3 := SphereMesh.new()
-		bb3.radius = 0.34
-		bb3.height = 0.62
-		bush.mesh = bb3
-		bush.material_override = _mat_c(Color(0.22, 0.52, 0.20), 0.9)
-		bush.position = Vector3(0.0, 0.36, 0.0)
-		bush.scale = Vector3.ONE * 0.45
-		bush.name = "bush"
-		g.add_child(bush)
-		var fruit := MeshInstance3D.new()
-		var fb3 := SphereMesh.new()
-		fb3.radius = 0.13
-		fb3.height = 0.26
-		fruit.mesh = fb3
-		fruit.material_override = _mat_c(Color(0.86, 0.20, 0.16), 0.55)
-		fruit.position = Vector3(0.30, 0.54, 0.20)
+		# a planted plot: a dark soil mound, a ring of leaves that starts as a
+		# sprout and fills out as it grows, and a fruit cluster that only shows
+		# when it is ripe. A ball on a square reads as a placeholder.
+		var mound := MeshInstance3D.new()
+		var mb := CylinderMesh.new()
+		mb.top_radius = 0.32
+		mb.bottom_radius = 0.62
+		mb.height = 0.24
+		mound.mesh = mb
+		mound.material_override = _mat_c(Color(0.24, 0.16, 0.10), 1.0)
+		mound.position = Vector3(0.0, 0.12, 0.0)
+		g.add_child(mound)
+		var leafm := _mat_c(Color(0.24, 0.55, 0.20), 0.85)
+		var stem := MeshInstance3D.new()
+		var stc := CylinderMesh.new()
+		stc.top_radius = 0.035
+		stc.bottom_radius = 0.06
+		stc.height = 0.46
+		stem.mesh = stc
+		stem.material_override = _mat_c(Color(0.30, 0.44, 0.18), 0.9)
+		stem.position = Vector3(0.0, 0.42, 0.0)
+		g.add_child(stem)
+		var leaves := Node3D.new()
+		leaves.name = "leaves"
+		leaves.position = Vector3(0.0, 0.36, 0.0)
+		leaves.scale = Vector3.ONE * 0.45
+		g.add_child(leaves)
+		for li in range(6):
+			var piv := Node3D.new()
+			piv.rotation.y = float(li) * PI / 3.0 + 0.25
+			leaves.add_child(piv)
+			var lf := MeshInstance3D.new()
+			var lb := BoxMesh.new()
+			lb.size = Vector3(0.085, 0.09, 0.56)
+			lf.mesh = lb
+			lf.material_override = leafm
+			lf.position = Vector3(0.0, 0.16, 0.24)
+			lf.rotation.x = deg_to_rad(-30.0)
+			piv.add_child(lf)
+		var fruit := Node3D.new()
 		fruit.name = "fruit"
+		fruit.position = Vector3(0.0, 0.34, 0.0)
 		fruit.visible = false
 		g.add_child(fruit)
-		g.set_meta("yoff", 0.08)
+		var fm := _mat_c(Color(0.86, 0.20, 0.16), 0.55)
+		for fi in range(3):
+			var fsp := MeshInstance3D.new()
+			var fs := SphereMesh.new()
+			fs.radius = 0.085
+			fs.height = 0.17
+			fsp.mesh = fs
+			fsp.material_override = fm
+			var ang := float(fi) * TAU / 3.0
+			fsp.position = Vector3(cos(ang) * 0.11, 0.06 + 0.02 * float(fi), sin(ang) * 0.11)
+			fruit.add_child(fsp)
+		g.set_meta("yoff", 0.0)
+		return g
 		return g
 	if k == "door":
 		# frame only: two posts and a lintel, with the leaf hung separately so it
@@ -5473,12 +5513,24 @@ func _pieceshot() -> void:
 			break
 	player.global_position = Vector3(spot.x, height_at(spot.x, spot.z), spot.z + 5.0)
 	player.rotation.y = 0.0
-	var kinds := ["wall", "floor", "ramp", "door"]
+	var kinds := ["wall", "door", "crop", "fire"]
 	for i in range(kinds.size()):
 		var w := _piece_mesh(kinds[i])
 		w.position = Vector3(spot.x - 3.6 + float(i) * 2.4, height_at(spot.x, spot.z) + float(w.get_meta("yoff", 1.1)), spot.z)
 		add_child(w)
 		print("PIECE ", kinds[i], " at ", w.position)
+	# a ripe crop beside the sprout, so both states are in one frame
+	var rc := _spawn_build("crop", spot.x - 6.2, height_at(spot.x - 6.2, spot.z), spot.z, 0.0)
+	rc["grow"] = 1.0
+	rc["ready"] = true
+	var rn = rc.get("node")
+	if rn != null and is_instance_valid(rn):
+		var lv = rn.get_node_or_null("leaves")
+		if lv != null and lv is Node3D:
+			(lv as Node3D).scale = Vector3.ONE
+		var fr2 = rn.get_node_or_null("fruit")
+		if fr2 != null and fr2 is Node3D:
+			(fr2 as Node3D).visible = true
 	await get_tree().create_timer(0.6).timeout
 	var cam := Camera3D.new()
 	add_child(cam)

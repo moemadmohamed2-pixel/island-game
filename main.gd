@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2328 web"
+const BUILD_TAG := "GAME_BUILD 2329 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -3251,7 +3251,9 @@ func _update_animals(delta: float) -> void:
 			# the fire is a real safe ring, and away from it he hunts: circle,
 			# telegraph with a growl, then commit. Fair warning before the bite.
 			var player_safe: bool = _near_fire()
-			if player_safe or df < 8.0:
+			# one number, not two: the radius the hint calls safe is the radius he
+			# will not cross, so what the player reads is true
+			if player_safe or df < 3.0:
 				want_d = maxf(want_d, 20.0)
 				a["hunt"] = "circle"
 				a["hunt_t"] = 1.5

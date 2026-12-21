@@ -108,19 +108,12 @@ canvas{display:block;touch-action:none;width:100%!important;height:100%!importan
 </style>
 <script src="island-boot.js?v=2294"></script>
 	<script>
-// audio fix: the engine creates its AudioContext before any gesture, so the
-// browser keeps it suspended and nothing is ever mixed. Track every context
-// the engine makes and resume them on the first real input.
 (function () {
   var list = [];
   window.__ctxs = list;
   var O = window.AudioContext || window.webkitAudioContext;
   if (!O) return;
-  function W() {
-    var c = new O();
-    list.push(c);
-    return c;
-  }
+  function W() { var c = new O(); list.push(c); return c; }
   W.prototype = O.prototype;
   window.AudioContext = W;
   if (window.webkitAudioContext) window.webkitAudioContext = W;
@@ -154,7 +147,7 @@ canvas{display:block;touch-action:none;width:100%!important;height:100%!importan
 
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14945292,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":14946300,"index.wasm":32012415},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

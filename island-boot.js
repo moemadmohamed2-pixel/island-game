@@ -376,7 +376,12 @@ window.islandNet = (function () {
     watchTimer = setInterval(function () {
       if (!client || !client.connected) { quietSay('انقطع الاتصال'); return; }
       var age = lastPeer ? (Date.now() - lastPeer) : 999999;
-      if (age > 7000) { quietSay(role === 'host' ? 'بانتظار الصديق' : 'بانتظار الغرفة'); return; }
+      if (age > 7000) {
+        /* the host must keep the code on screen: he has to read it out to
+           his friend, and it used to be replaced by "waiting" after 2 s */
+        quietSay(role === 'host' ? ('الرمز: ' + room) : 'بانتظار الغرفة');
+        return;
+      }
       /* a player standing still still exists: one tiny packet every 2.5 s keeps
          both screens on "connected" instead of dropping to "waiting" */
       quietSay('متصل');

@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2315 web"
+const BUILD_TAG := "GAME_BUILD 2316 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -3363,8 +3363,19 @@ func on_swing() -> void:
 		return
 	if player == null or not is_instance_valid(player):
 		return
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__swing=(window.__swing||0)+1;window.__swingtarget='';", true)
 	_crumb("swing:anim")
 	player.swing_anim()
+	# a ripe crop you are standing next to is what you meant to hit: take it
+	# before any other target gets a say
+	var crop := _ready_crop_near(2.8)
+	if not crop.is_empty():
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.__swingtarget='crop';", true)
+		hit_crop(crop)
+		_crumb("swing:crop")
+		return
 	_crumb("swing:posed")
 	var pp: Vector3 = player.global_position
 	var target_kind := ""
@@ -3419,6 +3430,24 @@ func on_swing() -> void:
 	else:
 		hit_rock(best)
 	_crumb("swing:done")
+
+func _ready_crop_near(maxd: float) -> Dictionary:
+	var best: Dictionary = {}
+	var bd := maxd
+	if player == null or not is_instance_valid(player):
+		return best
+	var pp: Vector3 = player.global_position
+	for b in builds:
+		if not (b is Dictionary) or not bool(b.get("alive", true)):
+			continue
+		if str(b.get("kind", "")) != "crop" or not bool(b.get("ready", false)):
+			continue
+		var d: float = Vector2(float(b["x"]) - pp.x, float(b["z"]) - pp.z).length()
+		if d < bd:
+			bd = d
+			best = b
+	return best
+
 
 func _nearest_build(maxd: float) -> Dictionary:
 	var best: Dictionary = {}

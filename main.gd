@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2310 web"
+const BUILD_TAG := "GAME_BUILD 2311 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -3679,7 +3679,7 @@ func _die() -> void:
 			player.sprinting = false
 		_say("انت واقع - صحبك لازم يوصلك", 4.0)
 		if hud != null:
-			hud.show_down(true, "واقع - صحبك لازم يوصلك (" + str(int(DOWN_SECS)) + ")")
+			hud.show_down(true, "واقع - صحبك لازم يوصلك - باقي " + str(int(DOWN_SECS)) + " ث")
 		if audio != null:
 			audio.play("hit")
 		if OS.has_feature("web"):
@@ -3696,7 +3696,7 @@ func _force_down() -> void:
 	revive_acc = 0.0
 	stats["hp"] = 0.0
 	if hud != null:
-		hud.show_down(true, "واقع - صحبك لازم يوصلك (" + str(int(DOWN_SECS)) + ")")
+		hud.show_down(true, "واقع - صحبك لازم يوصلك - باقي " + str(int(DOWN_SECS)) + " ث")
 	print("FORCE_DOWN")
 
 
@@ -3736,9 +3736,9 @@ func _down_tick(delta: float) -> void:
 		revive_acc = 0.0
 	if hud != null:
 		var left := int(ceil(down_t))
-		var line := "واقع - صحبك لازم يوصلك (" + str(left) + ")"
+		var line := "واقع - صحبك لازم يوصلك - باقي " + str(left) + " ث"
 		if near:
-			line = "صحبك بيعالجك - استحمل (" + str(left) + ")"
+			line = "صحبك بيعالجك - استحمل - باقي " + str(left) + " ث"
 		hud.show_down(true, line)
 	if down_t <= 0.0:
 		down = false
@@ -3878,7 +3878,7 @@ func _update_hint() -> void:
 		if pd < 6.0:
 			msg = "اشرب من البركة"
 		else:
-			msg = "دوّر على بركة ماية (" + str(int(round(pd))) + " م)"
+			msg = "دوّر على بركة ماية - " + str(int(round(pd))) + " م"
 		col = Color(0.72, 0.90, 1.0, 0.92)
 	elif hu < 55.0:
 		msg = "كل" if int(inv.get("meat", 0)) > 0 else "اصطاد حيوان تاكل"

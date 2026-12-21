@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2321 web"
+const BUILD_TAG := "GAME_BUILD 2322 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -1870,6 +1870,19 @@ func _make_scatter() -> void:
 				break
 		if not clear2:
 			continue
+		var clear3 := true
+		for rp3 in rocks:
+			if Vector2(bp.x - rp3.x, bp.z - rp3.z).length() < 2.0:
+				clear3 = false
+				break
+		if not clear3:
+			continue
+		for bq in berry_nodes:
+			if Vector2(bp.x - bq["pos"].x, bp.z - bq["pos"].z).length() < 4.0:
+				clear3 = false
+				break
+		if not clear3:
+			continue
 		if berry_nodes.size() >= 18:
 			continue
 		var bn := Node3D.new()
@@ -1878,22 +1891,22 @@ func _make_scatter() -> void:
 		for k2 in range(3):
 			var blob := MeshInstance3D.new()
 			var bs := SphereMesh.new()
-			bs.radius = 0.42 - 0.07 * float(k2)
-			bs.height = 0.62
+			bs.radius = 0.62 - 0.09 * float(k2)
+			bs.height = 0.92
 			blob.mesh = bs
 			blob.material_override = berry_leaf
-			blob.position = Vector3(0.22 * float(k2) - 0.2, 0.34 + 0.1 * float(k2), 0.16 * float(k2) - 0.14)
+			blob.position = Vector3(0.30 * float(k2) - 0.28, 0.46 + 0.13 * float(k2), 0.22 * float(k2) - 0.20)
 			bn.add_child(blob)
 		var bpts: Array = []
 		for k3 in range(4):
 			var berry := MeshInstance3D.new()
 			var bm2 := SphereMesh.new()
-			bm2.radius = 0.075
-			bm2.height = 0.15
+			bm2.radius = 0.105
+			bm2.height = 0.21
 			berry.mesh = bm2
 			berry.material_override = berry_red
 			var ang2 := float(k3) * TAU / 4.0
-			berry.position = Vector3(cos(ang2) * 0.30, 0.46 + 0.05 * float(k3 % 2), sin(ang2) * 0.30)
+			berry.position = Vector3(cos(ang2) * 0.44, 0.62 + 0.07 * float(k3 % 2), sin(ang2) * 0.44)
 			bn.add_child(berry)
 			bpts.append(berry)
 		berry_nodes.append({"pos": bn.position, "node": bn, "left": 4, "cool": 0.0, "berries": bpts})

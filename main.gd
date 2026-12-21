@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2311 web"
+const BUILD_TAG := "GAME_BUILD 2312 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2377,6 +2377,8 @@ func _bench_flags() -> void:
 		if hv.is_valid_float():
 			stats["hp"] = float(hv)
 			print("HP_OVERRIDE ", hv)
+	if q.find("door=1") >= 0:
+		call_deferred("_spawn_test_door")
 	if q.find("down=1") >= 0:
 		call_deferred("_force_down")
 	if pred_pin.x < 9000.0:
@@ -3688,6 +3690,15 @@ func _die() -> void:
 	_respawn()
 
 
+func _spawn_test_door() -> void:
+	# test hook: one door three metres north of the open ground at (40,-10)
+	var dz := -13.0
+	_spawn_build("door", 40.0, height_at(40.0, dz), dz, 0.0)
+	print("TEST_DOOR at 40,-13")
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__door=0;window.__doorpos=[40,-13];", true)
+
+
 func _force_down() -> void:
 	# test hook: drop straight into the down state so the overlay and the
 	# revive path can be driven without waiting for a wolf
@@ -3713,6 +3724,33 @@ func _revive() -> void:
 		audio.play("pickup")
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.__down=0;window.__rev=%d;" % revives, true)
+
+
+func _door_tick(delta: float) -> void:
+	if player == null or not is_instance_valid(player):
+		return
+	var pp: Vector3 = player.global_position
+	for b in builds:
+		if not (b is Dictionary) or not bool(b.get("alive", true)):
+			continue
+		if str(b.get("kind", "")) != "door":
+			continue
+		var pivot = b.get("leaf")
+		if pivot == null or not is_instance_valid(pivot):
+			continue
+		var d: float = Vector2(float(b["x"]) - pp.x, float(b["z"]) - pp.z).length()
+		var want: bool = d < 2.2
+		if want != bool(b.get("open", false)):
+			b["open"] = want
+			var lbody = b.get("leaf_body")
+			if lbody != null and is_instance_valid(lbody):
+				lbody.collision_layer = 0 if want else 4
+			if audio != null:
+				audio.play("tap")
+			if OS.has_feature("web"):
+				JavaScriptBridge.eval("window.__door=%d;" % (1 if want else 0), true)
+		var target: float = 1.35 if bool(b.get("open", false)) else 0.0
+		pivot.rotation.y = lerp_angle(pivot.rotation.y, target, clampf(delta * 7.0, 0.0, 1.0))
 
 
 func _down_tick(delta: float) -> void:
@@ -4005,6 +4043,27 @@ func _piece_mesh(k: String) -> MeshInstance3D:
 		g.rotation.x = deg_to_rad(-24.0)
 		g.set_meta("yoff", 0.56)
 		return g
+	if k == "door":
+		# frame only: two posts and a lintel, with the leaf hung separately so it
+		# can swing. A door that is drawn as a solid wall reads as a wall.
+		var gw2 := 0.9
+		var side2: float = (CELL - gw2) * 0.5
+		var dm: StandardMaterial3D = _pbr("wood_planks", Vector3(1.4, 1.4, 1.4), Color(0.92, 0.92, 0.92), 0.9)
+		var fparts := [
+			{"s": Vector3(side2, 2.2, 0.22), "p": Vector3(-(gw2 + side2) * 0.5, 0.0, 0.0)},
+			{"s": Vector3(side2, 2.2, 0.22), "p": Vector3((gw2 + side2) * 0.5, 0.0, 0.0)},
+			{"s": Vector3(gw2, 0.15, 0.22), "p": Vector3(0.0, 1.025, 0.0)},
+		]
+		for fd in fparts:
+			var fp := MeshInstance3D.new()
+			var fb2 := BoxMesh.new()
+			fb2.size = fd["s"]
+			fp.mesh = fb2
+			fp.material_override = dm
+			fp.position = fd["p"]
+			g.add_child(fp)
+		g.set_meta("yoff", 1.1)
+		return g
 	if k == "fire":
 		# a low ring of logs with a glowing core and a real light, so night reads
 		var logm := StandardMaterial3D.new()
@@ -4186,6 +4245,40 @@ func _spawn_build(k: String, px: float, py: float, pz: float, pry: float) -> Dic
 		body.add_child(cs)
 	w.add_child(body)
 	var rec := {"x": px, "y": py, "z": pz, "ry": pry, "node": w, "kind": k, "alive": true}
+	if k == "door":
+		# the leaf hangs on the left post and swings out of the way when you
+		# walk up to it; closed, it is what actually blocks the doorway
+		var gw3 := 0.9
+		var pivot := Node3D.new()
+		pivot.position = Vector3(-gw3 * 0.5, 0.0, 0.0)
+		w.add_child(pivot)
+		var lm := MeshInstance3D.new()
+		var lb := BoxMesh.new()
+		lb.size = Vector3(gw3, 2.05, 0.10)
+		lm.mesh = lb
+		lm.material_override = _pbr("wood_planks", Vector3(1.4, 1.4, 1.4), Color(0.70, 0.56, 0.40), 0.9)
+		lm.position = Vector3(gw3 * 0.5, -0.075, 0.0)
+		pivot.add_child(lm)
+		var knob := MeshInstance3D.new()
+		var kb := BoxMesh.new()
+		kb.size = Vector3(0.07, 0.07, 0.07)
+		knob.mesh = kb
+		knob.material_override = _mat_c(Color(0.85, 0.78, 0.45), 0.5)
+		knob.position = Vector3(gw3 - 0.13, -0.05, 0.11)
+		pivot.add_child(knob)
+		var lbody := StaticBody3D.new()
+		lbody.collision_layer = 4
+		lbody.collision_mask = 0
+		var lcs := CollisionShape3D.new()
+		var lshape := BoxShape3D.new()
+		lshape.size = Vector3(gw3, 2.05, 0.14)
+		lcs.shape = lshape
+		lcs.position = Vector3(gw3 * 0.5, -0.075, 0.0)
+		lbody.add_child(lcs)
+		pivot.add_child(lbody)
+		rec["leaf"] = pivot
+		rec["leaf_body"] = lbody
+		rec["open"] = false
 	builds.append(rec)
 	return rec
 
@@ -4228,6 +4321,7 @@ func _process(delta: float) -> void:
 	_update_hint()
 	_trail_tick(delta)
 	_down_tick(delta)
+	_door_tick(delta)
 	_update_animals(delta)
 	_apply_hud()
 	if Time.get_ticks_msec() - crumb_last > 2000:

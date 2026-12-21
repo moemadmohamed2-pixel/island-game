@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2319 web"
+const BUILD_TAG := "GAME_BUILD 2320 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -71,6 +71,7 @@ const ROLES := [
 ]
 var tree_nodes: Array = []
 var rock_nodes: Array = []
+var berry_nodes: Array = []
 var mm_trunk: MultiMeshInstance3D
 var mm_c1: MultiMeshInstance3D
 var mm_c2: MultiMeshInstance3D
@@ -1856,6 +1857,45 @@ func _make_scatter() -> void:
 	for i in range(rocks.size()):
 		var rp: Vector3 = rocks[i]
 		rock_nodes.append({"pos": rp, "hp": 4, "alive": true, "inst": i})
+	# --- berry bushes: food you can find without planting anything
+	var berry_leaf := _mat_c(Color(0.20, 0.46, 0.18), 0.9)
+	var berry_red := _mat_c(Color(0.80, 0.16, 0.18), 0.55)
+	var bspots := _scatter_positions(16, 0.8, 9.0)
+	berry_nodes = []
+	for bp in bspots:
+		var clear2 := true
+		for tp2 in trees:
+			if Vector2(bp.x - tp2.x, bp.z - tp2.z).length() < 2.6:
+				clear2 = false
+				break
+		if not clear2:
+			continue
+		var bn := Node3D.new()
+		bn.position = Vector3(bp.x, height_at(bp.x, bp.z), bp.z)
+		add_child(bn)
+		for k2 in range(3):
+			var blob := MeshInstance3D.new()
+			var bs := SphereMesh.new()
+			bs.radius = 0.42 - 0.07 * float(k2)
+			bs.height = 0.62
+			blob.mesh = bs
+			blob.material_override = berry_leaf
+			blob.position = Vector3(0.22 * float(k2) - 0.2, 0.34 + 0.1 * float(k2), 0.16 * float(k2) - 0.14)
+			bn.add_child(blob)
+		var bpts: Array = []
+		for k3 in range(4):
+			var berry := MeshInstance3D.new()
+			var bm2 := SphereMesh.new()
+			bm2.radius = 0.075
+			bm2.height = 0.15
+			berry.mesh = bm2
+			berry.material_override = berry_red
+			var ang2 := float(k3) * TAU / 4.0
+			berry.position = Vector3(cos(ang2) * 0.30, 0.46 + 0.05 * float(k3 % 2), sin(ang2) * 0.30)
+			bn.add_child(berry)
+			bpts.append(berry)
+		berry_nodes.append({"pos": bn.position, "node": bn, "left": 4, "cool": 0.0, "berries": bpts})
+	print("BERRIES ", berry_nodes.size())
 
 # ---- Act I: the shore --------------------------------------------------
 # He wakes on the sand next to what is left of the boat, and a slow pulse of
@@ -2587,6 +2627,19 @@ func _perf_tick(delta: float) -> void:
 				whp = float(b2.get("hp", 100.0))
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.__wall=%.1f;window.__walls=%d;" % [whp, wn], true)
+	var bl := -1
+	var bnear := 999.0
+	if player != null and is_instance_valid(player):
+		for b3 in berry_nodes:
+			if not (b3 is Dictionary):
+				continue
+			var bp3: Vector3 = b3["pos"]
+			var dd: float = Vector2(bp3.x - player.global_position.x, bp3.z - player.global_position.z).length()
+			if dd < bnear:
+				bnear = dd
+				bl = int(b3.get("left", 0))
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__berry=%d;window.__berryd=%.1f;window.__bushes=%d;" % [bl, bnear, berry_nodes.size()], true)
 	if bench_mode and bench_done:
 		JavaScriptBridge.eval("window.__bench={dc:%d,pr:%d,obj:%d,lod:%s};" % [dc, pr, ob, "1" if lod_on else "0"], true)
 
@@ -3381,6 +3434,14 @@ func on_swing() -> void:
 		JavaScriptBridge.eval("window.__swing=(window.__swing||0)+1;window.__swingtarget='';", true)
 	_crumb("swing:anim")
 	player.swing_anim()
+	# a bush full of berries next to you is food: take it before anything else
+	var bush := _berry_near(2.6)
+	if not bush.is_empty():
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.__swingtarget='berry';", true)
+		pick_berries(bush)
+		_crumb("swing:berry")
+		return
 	# a ripe crop you are standing next to is what you meant to hit: take it
 	# before any other target gets a say
 	var crop := _ready_crop_near(2.8)
@@ -3444,6 +3505,55 @@ func on_swing() -> void:
 	else:
 		hit_rock(best)
 	_crumb("swing:done")
+
+func _berry_near(maxd: float) -> Dictionary:
+	var best: Dictionary = {}
+	var bd := maxd
+	if player == null or not is_instance_valid(player):
+		return best
+	var pp: Vector3 = player.global_position
+	for b in berry_nodes:
+		if not (b is Dictionary) or int(b.get("left", 0)) <= 0:
+			continue
+		var bp: Vector3 = b["pos"]
+		var d: float = Vector2(bp.x - pp.x, bp.z - pp.z).length()
+		if d < bd:
+			bd = d
+			best = b
+	return best
+
+
+func pick_berries(b: Dictionary) -> void:
+	if not (b is Dictionary) or int(b.get("left", 0)) <= 0:
+		return
+	var left := int(b["left"]) - 1
+	b["left"] = left
+	b["cool"] = 60.0
+	var list: Array = b.get("berries", [])
+	if left < list.size():
+		var bm = list[left]
+		if bm != null and is_instance_valid(bm) and bm is Node3D:
+			(bm as Node3D).visible = false
+	stats["hunger"] = minf(100.0, float(stats["hunger"]) + 12.0)
+	_say("قطفت توت - الجوع اتظبط شوية", 2.5)
+	if audio != null:
+		audio.play("pickup")
+	refresh_hud()
+
+
+func _berry_tick(delta: float) -> void:
+	for b in berry_nodes:
+		if not (b is Dictionary):
+			continue
+		if int(b.get("left", 0)) >= 4:
+			continue
+		b["cool"] = float(b.get("cool", 0.0)) - delta
+		if float(b["cool"]) <= 0.0:
+			b["left"] = 4
+			for bm in b.get("berries", []):
+				if bm != null and is_instance_valid(bm) and bm is Node3D:
+					(bm as Node3D).visible = true
+
 
 func _ready_crop_near(maxd: float) -> Dictionary:
 	var best: Dictionary = {}
@@ -4601,6 +4711,7 @@ func _process(delta: float) -> void:
 	_down_tick(delta)
 	_door_tick(delta)
 	_crop_tick(delta)
+	_berry_tick(delta)
 	_update_animals(delta)
 	_apply_hud()
 	if Time.get_ticks_msec() - crumb_last > 2000:

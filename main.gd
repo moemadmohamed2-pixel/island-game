@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2318 web"
+const BUILD_TAG := "GAME_BUILD 2319 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -3658,8 +3658,10 @@ func _survival(delta: float) -> void:
 	# slow healing, zero health means you wake up back on the beach
 	if player == null or not is_instance_valid(player):
 		return
-	stats["hunger"] = maxf(0.0, float(stats["hunger"]) - delta * (100.0 / (DAY_LEN * 1.5)))
-	stats["thirst"] = maxf(0.0, float(stats["thirst"]) - delta * (100.0 / (DAY_LEN * 1.1)))
+	# a bar should last days, not one night: hunger 2.6 days, thirst 2.0, so the
+	# first evening is about building and the food loop starts on day two
+	stats["hunger"] = maxf(0.0, float(stats["hunger"]) - delta * (100.0 / (DAY_LEN * 2.6)))
+	stats["thirst"] = maxf(0.0, float(stats["thirst"]) - delta * (100.0 / (DAY_LEN * 2.0)))
 	var starve: bool = float(stats["hunger"]) <= 0.0
 	var dry: bool = float(stats["thirst"]) <= 0.0
 	if starve or dry:

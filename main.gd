@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2309 web"
+const BUILD_TAG := "GAME_BUILD 2310 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -51,6 +51,15 @@ var surv_test := false
 const SAVE_PATH := "user://save.json"
 var tools := {"axe": false}
 # camp roles: picked at the fire, one perk each, 60 s before you can switch again
+# co-op down state: with a friend on the island a death is not the end, he can
+# pick you up if he reaches you inside 25 s
+var down := false
+var down_t := 0.0
+var revive_acc := 0.0
+var revives := 0
+const DOWN_SECS := 25.0
+const REVIVE_RANGE := 2.6
+const REVIVE_HOLD := 1.8
 var role := ""
 var role_ready_ms := 0
 const ROLE_COOLDOWN_MS := 60000
@@ -2359,6 +2368,17 @@ func _bench_flags() -> void:
 	if q.find("predfwd=1") >= 0 and stand_x < 9000.0:
 		var yawr: float = deg_to_rad(yaw_override if yaw_override < 9000.0 else 0.0)
 		pred_pin = Vector3(stand_x, 0.0, stand_z) + Vector3(-sin(yawr), 0.0, -cos(yawr)) * 3.0 + Vector3(cos(yawr), 0.0, -sin(yawr)) * 0.6
+	var hpi := q.find("hp=")
+	if hpi >= 0:
+		var hv := q.substr(hpi + 3)
+		var he := hv.find("&")
+		if he >= 0:
+			hv = hv.substr(0, he)
+		if hv.is_valid_float():
+			stats["hp"] = float(hv)
+			print("HP_OVERRIDE ", hv)
+	if q.find("down=1") >= 0:
+		call_deferred("_force_down")
 	if pred_pin.x < 9000.0:
 		print("PREDPIN ", pred_pin)
 		for a in animals:
@@ -2528,7 +2548,7 @@ func _perf_tick(delta: float) -> void:
 			if a is Dictionary and bool(a.get("predator", false)):
 				var ap: Vector3 = a.get("pos", Vector3.ZERO)
 				wd = minf(wd, Vector2(ap.x - pp.x, ap.z - pp.z).length())
-		JavaScriptBridge.eval("window.__hp=%.1f;window.__wolfd=%.1f;window.__nearfire=%d;window.__lh={x:%.1f,z:%.1f};" % [float(stats["hp"]), wd, 1 if _near_fire() else 0, lighthouse_pos.x, lighthouse_pos.z], true)
+		JavaScriptBridge.eval("window.__hp=%.1f;window.__wolfd=%.1f;window.__nearfire=%d;window.__lh={x:%.1f,z:%.1f};window.__down=%d;window.__rev=%d;" % [float(stats["hp"]), wd, 1 if _near_fire() else 0, lighthouse_pos.x, lighthouse_pos.z, 1 if down else 0, revives], true)
 	if bench_mode and bench_done:
 		JavaScriptBridge.eval("window.__bench={dc:%d,pr:%d,obj:%d,lod:%s};" % [dc, pr, ob, "1" if lod_on else "0"], true)
 
@@ -3315,6 +3335,8 @@ func _nearest_animal(maxd: float) -> Dictionary:
 	return best
 
 func on_swing() -> void:
+	if down:
+		return
 	if player == null or not is_instance_valid(player):
 		return
 	_crumb("swing:anim")
@@ -3556,7 +3578,7 @@ func _waves(delta: float) -> void:
 	if not crest:
 		wave_crest_armed = false
 	if float(stats["hp"]) <= 0.0:
-		_respawn()
+		_die()
 
 func _survival(delta: float) -> void:
 	# hunger and thirst drain over the in-game day; empty means damage, full means
@@ -3574,7 +3596,7 @@ func _survival(delta: float) -> void:
 		stats["hp"] = minf(100.0, float(stats["hp"]) + delta * 0.7)
 	_prowler_pressure(delta)
 	if float(stats["hp"]) <= 0.0:
-		_respawn()
+		_die()
 	if not testing_run:
 		save_t += delta
 		if save_t > 15.0:
@@ -3610,7 +3632,7 @@ func _prowler_pressure(delta: float) -> void:
 		bite_msg_t = now_ms
 		_say("الذئب عضّك - ولّع نار أو ابني حاجز", 3.0)
 	if float(stats["hp"]) <= 0.0:
-		_respawn()
+		_die()
 
 func _near_fire() -> bool:
 	if player == null or not is_instance_valid(player):
@@ -3643,6 +3665,87 @@ func eat_food() -> void:
 		audio.play("pickup")
 	_crumb("eat")
 	refresh_hud()
+
+func _die() -> void:
+	# solo he respawns exactly as before; with a friend on the island he goes
+	# down and waits to be picked up
+	if ghost_have and not down:
+		down = true
+		down_t = DOWN_SECS
+		revive_acc = 0.0
+		stats["hp"] = 0.0
+		if player != null and is_instance_valid(player):
+			player.move_in = Vector2.ZERO
+			player.sprinting = false
+		_say("انت واقع - صحبك لازم يوصلك", 4.0)
+		if hud != null:
+			hud.show_down(true, "واقع - صحبك لازم يوصلك (" + str(int(DOWN_SECS)) + ")")
+		if audio != null:
+			audio.play("hit")
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.__down=1;", true)
+		return
+	_respawn()
+
+
+func _force_down() -> void:
+	# test hook: drop straight into the down state so the overlay and the
+	# revive path can be driven without waiting for a wolf
+	down = true
+	down_t = DOWN_SECS
+	revive_acc = 0.0
+	stats["hp"] = 0.0
+	if hud != null:
+		hud.show_down(true, "واقع - صحبك لازم يوصلك (" + str(int(DOWN_SECS)) + ")")
+	print("FORCE_DOWN")
+
+
+func _revive() -> void:
+	down = false
+	revive_acc = 0.0
+	revives += 1
+	stats["hp"] = 40.0
+	stats["hunger"] = maxf(float(stats["hunger"]), 40.0)
+	if hud != null:
+		hud.show_down(false)
+	_say("صحبك رجعك - كمّل", 3.5)
+	if audio != null:
+		audio.play("pickup")
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__down=0;window.__rev=%d;" % revives, true)
+
+
+func _down_tick(delta: float) -> void:
+	if not down:
+		return
+	if player != null and is_instance_valid(player):
+		player.move_in = Vector2.ZERO
+		player.sprinting = false
+	down_t = maxf(0.0, down_t - delta)
+	var near := false
+	if ghost_have and ghost != null and is_instance_valid(ghost) and player != null and is_instance_valid(player):
+		var g: Vector3 = ghost.global_position
+		var p: Vector3 = player.global_position
+		near = Vector2(g.x - p.x, g.z - p.z).length() <= REVIVE_RANGE
+	if near:
+		revive_acc += delta
+		if revive_acc >= REVIVE_HOLD:
+			_revive()
+			return
+	else:
+		revive_acc = 0.0
+	if hud != null:
+		var left := int(ceil(down_t))
+		var line := "واقع - صحبك لازم يوصلك (" + str(left) + ")"
+		if near:
+			line = "صحبك بيعالجك - استحمل (" + str(left) + ")"
+		hud.show_down(true, line)
+	if down_t <= 0.0:
+		down = false
+		if hud != null:
+			hud.show_down(false)
+		_respawn()
+
 
 func _respawn() -> void:
 	deaths += 1
@@ -4124,6 +4227,7 @@ func _process(delta: float) -> void:
 	_update_fires(delta)
 	_update_hint()
 	_trail_tick(delta)
+	_down_tick(delta)
 	_update_animals(delta)
 	_apply_hud()
 	if Time.get_ticks_msec() - crumb_last > 2000:

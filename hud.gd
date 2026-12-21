@@ -69,6 +69,8 @@ var role_panel: Panel
 var role_btn: Button
 var role_lbl: Label
 var role_btns: Array = []
+var down_bg: ColorRect
+var down_lbl: Label
 
 func _ready() -> void:
 	main = get_parent()
@@ -271,6 +273,26 @@ func _build() -> void:
 	refresh()
 	hint = _label(root, "اسحب بإصبعك على الشاشة لتدوير الكاميرا", Vector2(340.0, 660.0), Vector2(600.0, 30.0), 20, HORIZONTAL_ALIGNMENT_CENTER)
 	hint.modulate = Color(1, 1, 1, 0.75)
+	# down state: a red wash and one line, so a dead friend knows he is not out
+	down_bg = ColorRect.new()
+	down_bg.color = Color(0.45, 0.05, 0.05, 0.30)
+	down_bg.position = Vector2(0.0, 0.0)
+	down_bg.size = Vector2(1280.0, 720.0)
+	down_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	down_bg.visible = false
+	root.add_child(down_bg)
+	down_lbl = _label(root, "", Vector2(240.0, 300.0), Vector2(800.0, 60.0), 32, HORIZONTAL_ALIGNMENT_CENTER)
+	down_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.90, 1.0))
+	down_lbl.visible = false
+
+func show_down(on: bool, text: String = "") -> void:
+	if down_lbl == null:
+		return
+	down_bg.visible = on
+	down_lbl.visible = on
+	if text != "":
+		down_lbl.text = text
+
 
 func toggle_roles() -> void:
 	role_panel.visible = not role_panel.visible

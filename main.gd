@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2324 web"
+const BUILD_TAG := "GAME_BUILD 2325 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2653,6 +2653,12 @@ func _perf_tick(delta: float) -> void:
 				var ap: Vector3 = a.get("pos", Vector3.ZERO)
 				wd = minf(wd, Vector2(ap.x - pp.x, ap.z - pp.z).length())
 		JavaScriptBridge.eval("window.__hunger=%.1f;window.__thirst=%.1f;" % [float(stats["hunger"]), float(stats["thirst"])], true)
+		var hunt_s := ""
+		for a9 in animals:
+			if a9 is Dictionary and bool(a9.get("predator", false)):
+				hunt_s = str(a9.get("hunt", ""))
+				break
+		JavaScriptBridge.eval("window.__hunt='%s';" % hunt_s, true)
 		JavaScriptBridge.eval("window.__hp=%.1f;window.__wolfd=%.1f;window.__nearfire=%d;window.__lh={x:%.1f,z:%.1f};window.__down=%d;window.__rev=%d;" % [float(stats["hp"]), wd, 1 if _near_fire() else 0, lighthouse_pos.x, lighthouse_pos.z, 1 if down else 0, revives], true)
 	var cg := -1.0
 	var cr := 0
@@ -3233,8 +3239,35 @@ func _update_animals(delta: float) -> void:
 			var want_d: float = 9.0
 			if sun_up:
 				want_d = 44.0
-			if df < 26.0:
+			# the fire is a real safe ring, and away from it he hunts: circle,
+			# telegraph with a growl, then commit. Fair warning before the bite.
+			var player_safe: bool = _near_fire()
+			if player_safe or df < 8.0:
 				want_d = maxf(want_d, 20.0)
+				a["hunt"] = "circle"
+				a["hunt_t"] = 1.5
+			else:
+				var hs: String = str(a.get("hunt", "circle"))
+				var ht: float = float(a.get("hunt_t", 0.0)) - delta
+				a["hunt_t"] = ht
+				if hs == "telegraph":
+					want_d = d
+					if ht <= 0.0:
+						a["hunt"] = "charge"
+						a["hunt_t"] = 3.5
+				elif hs == "charge":
+					want_d = 2.4
+					if ht <= 0.0:
+						a["hunt"] = "circle"
+						a["hunt_t"] = 2.5
+				else:
+					want_d = 6.5
+					if ht <= 0.0:
+						a["hunt"] = "telegraph"
+						a["hunt_t"] = 1.2
+						_say("الذئب بيزوم عليك - اجري أو اضرب", 2.5)
+						if audio != null:
+							audio.play("hit")
 			if int(a["hp"]) < int(spb["hp"]):
 				want_d = maxf(want_d, 38.0)
 			if d > want_d + 2.0:
@@ -3252,6 +3285,8 @@ func _update_animals(delta: float) -> void:
 			if _pred_debug:
 				print("PRED d=", snappedf(d, 0.1), " want=", snappedf(want_d, 0.1),
 					" fire=", snappedf(df, 0.1), " state=", a["state"])
+			if str(a.get("hunt", "")) == "telegraph":
+				speed = 0.0
 			if bool(a.get("pinned", false)):
 				# debug photo staging: hold still where it was put
 				a["state"] = "watch"

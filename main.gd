@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2307 web"
+const BUILD_TAG := "GAME_BUILD 2308 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -50,6 +50,16 @@ var save_t := 0.0
 var surv_test := false
 const SAVE_PATH := "user://save.json"
 var tools := {"axe": false}
+# camp roles: picked at the fire, one perk each, 60 s before you can switch again
+var role := ""
+var role_ready_ms := 0
+const ROLE_COOLDOWN_MS := 60000
+const ROLES := [
+	{"id": "builder", "ar": "بنّاء", "perk": "البناء أرخص بخشب واحد"},
+	{"id": "hunter", "ar": "صياد", "perk": "ضربتك للحيوان أقوى"},
+	{"id": "cook", "ar": "طباخ", "perk": "اللحم المشوي يشبع أكتر"},
+	{"id": "explorer", "ar": "مستكشف", "perk": "الجري أسرع"},
+]
 var tree_nodes: Array = []
 var rock_nodes: Array = []
 var mm_trunk: MultiMeshInstance3D
@@ -77,10 +87,13 @@ const PIECES := [
 ]
 
 func piece_cost(k: String) -> int:
+	var base := 2
 	for pd in PIECES:
 		if str(pd["id"]) == k:
-			return int(pd["wood"])
-	return 2
+			base = int(pd["wood"])
+	if role == "builder":
+		base = maxi(1, base - 1)
+	return base
 
 func set_piece(k: String) -> void:
 	piece = k
@@ -3423,7 +3436,10 @@ func hit_animal(a: Dictionary) -> void:
 	if not a.has("hp") or not a.has("kind"):
 		return
 	_crumb("hit_animal_" + str(a.get("kind", "?")))
-	a["hp"] -= 2 if tools["axe"] else 1
+	var dmg := 2 if tools["axe"] else 1
+	if role == "hunter":
+		dmg += 1
+	a["hp"] -= dmg
 	audio.play("hit")
 	if a["hp"] <= 0:
 		a["alive"] = false
@@ -3438,6 +3454,47 @@ func hit_animal(a: Dictionary) -> void:
 		var mks2: Dictionary = ANIMAL_SPECIES.get(a["kind"], ANIMAL_SPECIES["fox"])
 		inv["meat"] += int(mks2["meat"])
 		refresh_hud()
+
+func role_name(k: String) -> String:
+	for r in ROLES:
+		if str(r["id"]) == k:
+			return str(r["ar"])
+	return ""
+
+
+func role_perk(k: String) -> String:
+	for r in ROLES:
+		if str(r["id"]) == k:
+			return str(r["perk"])
+	return ""
+
+
+func _apply_role() -> void:
+	if player != null and is_instance_valid(player):
+		player.sprint_mult = 2.15 if role == "explorer" else 1.75
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__role='%s';window.__cost=%d;" % [role, piece_cost("wall")], true)
+
+
+func role_wait() -> int:
+	var left := int(ceil(float(role_ready_ms - Time.get_ticks_msec()) / 1000.0))
+	return maxi(0, left)
+
+
+func set_role(k: String) -> void:
+	var wait := role_wait()
+	if wait > 0:
+		_say("الدور بيتغير بعد " + str(wait) + " ث", 2.5)
+		return
+	if role == k:
+		_say("انت " + role_name(k) + " خلاص", 2.5)
+		return
+	role = k
+	role_ready_ms = Time.get_ticks_msec() + ROLE_COOLDOWN_MS
+	_apply_role()
+	_say("دورك دلوقتي: " + role_name(k) + " - " + role_perk(k), 3.5)
+	refresh_hud()
+
 
 func can_craft_axe() -> bool:
 	return (not tools["axe"]) and inv["wood"] >= 3 and inv["stone"] >= 2
@@ -3574,8 +3631,13 @@ func eat_food() -> void:
 		return
 	inv["meat"] = int(inv["meat"]) - 1
 	var cooked: bool = _near_fire()
-	stats["hunger"] = minf(100.0, float(stats["hunger"]) + (46.0 if cooked else 32.0))
-	stats["hp"] = minf(100.0, float(stats["hp"]) + (8.0 if cooked else 4.0))
+	var fill := 46.0 if cooked else 32.0
+	var heal := 8.0 if cooked else 4.0
+	if cooked and role == "cook":
+		fill = 62.0
+		heal = 12.0
+	stats["hunger"] = minf(100.0, float(stats["hunger"]) + fill)
+	stats["hp"] = minf(100.0, float(stats["hp"]) + heal)
 	_crumb("eat:cooked" if cooked else "eat:raw")
 	if audio != null:
 		audio.play("pickup")
@@ -3606,7 +3668,7 @@ func _save_game() -> void:
 	var pos: Array = [0.0, 0.0, 0.0]
 	if player != null and is_instance_valid(player):
 		pos = [player.global_position.x, player.global_position.y, player.global_position.z]
-	var data := {"v": 1, "inv": inv, "stats": stats, "day": day_time, "pos": pos, "builds": recs}
+	var data := {"v": 1, "inv": inv, "stats": stats, "day": day_time, "pos": pos, "builds": recs, "role": role}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f == null:
 		return
@@ -3640,6 +3702,8 @@ func _load_game() -> bool:
 			if not (rec is Dictionary):
 				continue
 			_spawn_build(str(rec.get("k", "wall")), float(rec.get("x", 0.0)), float(rec.get("y", 0.0)), float(rec.get("z", 0.0)), float(rec.get("r", 0.0)))
+	role = str(d.get("role", ""))
+	_apply_role()
 	var pp = d.get("pos", null)
 	if pp is Array and pp.size() == 3 and player != null and is_instance_valid(player):
 		player.global_position = Vector3(float(pp[0]), float(pp[1]) + 0.4, float(pp[2]))

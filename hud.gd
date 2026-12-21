@@ -65,6 +65,10 @@ var end_panel: Panel
 var end_title: Label
 var end_sub: Label
 var end_btn: Button
+var role_panel: Panel
+var role_btn: Button
+var role_lbl: Label
+var role_btns: Array = []
 
 func _ready() -> void:
 	main = get_parent()
@@ -208,6 +212,38 @@ func _build() -> void:
 	craft_btn.add_theme_stylebox_override("disabled", _sb(Color(0.16, 0.20, 0.30, 0.9), 12, 0.0))
 	craft_btn.pressed.connect(func(): main.craft_axe(); refresh())
 	craft_panel.add_child(craft_btn)
+	# camp roles: one button under the mute control, a small board of four
+	role_btn = _button(root, "الدور", Vector2(20.0, 156.0), Vector2(92.0, 62.0), false)
+	role_btn.add_theme_font_size_override("font_size", 16)
+	role_btn.pressed.connect(func(): toggle_roles())
+	role_panel = Panel.new()
+	role_panel.position = Vector2(240.0, 150.0)
+	role_panel.size = Vector2(560.0, 340.0)
+	role_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.10, 0.94), 16, 2.0))
+	role_panel.visible = false
+	role_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	root.add_child(role_panel)
+	_label(role_panel, "دورك في المخيم", Vector2(20.0, 16.0), Vector2(520.0, 40.0), 26, HORIZONTAL_ALIGNMENT_CENTER)
+	var spots := [Vector2(20.0, 66.0), Vector2(290.0, 66.0), Vector2(20.0, 146.0), Vector2(290.0, 146.0)]
+	for i in range(4):
+		var rb := Button.new()
+		rb.text = ""
+		rb.position = spots[i]
+		rb.size = Vector2(250.0, 66.0)
+		rb.focus_mode = Control.FOCUS_NONE
+		rb.add_theme_font_override("font", font)
+		rb.add_theme_font_size_override("font_size", 22)
+		rb.add_theme_stylebox_override("normal", _sb(Color(0.08, 0.13, 0.26, 0.92), 12, 2.0))
+		rb.add_theme_stylebox_override("hover", _sb(Color(0.08, 0.13, 0.26, 0.92), 12, 2.0))
+		rb.add_theme_stylebox_override("pressed", _sb(Color(0.30, 0.50, 1.0, 0.85), 12, 2.0))
+		rb.add_theme_stylebox_override("disabled", _sb(Color(0.14, 0.16, 0.22, 0.9), 12, 2.0))
+		role_panel.add_child(rb)
+		role_btns.append(rb)
+	for i in range(4):
+		var rid := str(main.ROLES[i]["id"])
+		role_btns[i].pressed.connect(func(): main.set_role(rid); refresh())
+	role_lbl = _label(role_panel, "", Vector2(20.0, 226.0), Vector2(520.0, 90.0), 20, HORIZONTAL_ALIGNMENT_CENTER)
+	role_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	# end of Act I: a real card, not a hint line that scrolls away
 	end_panel = Panel.new()
 	end_panel.position = Vector2(280.0, 168.0)
@@ -236,6 +272,13 @@ func _build() -> void:
 	hint = _label(root, "اسحب بإصبعك على الشاشة لتدوير الكاميرا", Vector2(340.0, 660.0), Vector2(600.0, 30.0), 20, HORIZONTAL_ALIGNMENT_CENTER)
 	hint.modulate = Color(1, 1, 1, 0.75)
 
+func toggle_roles() -> void:
+	role_panel.visible = not role_panel.visible
+	if role_panel.visible:
+		craft_panel.visible = false
+	refresh()
+
+
 func show_end(sub: String) -> void:
 	if end_panel == null:
 		return
@@ -261,6 +304,18 @@ func refresh() -> void:
 			craft_btn.text = "مصنوع"
 		else:
 			craft_lbl.text = "فأس حجري — 3 خشب + 2 حجر"
+	if role_btn:
+		var rn: String = main.role_name(main.role)
+		role_btn.text = rn if rn != "" else "الدور"
+		for i in range(role_btns.size()):
+			role_btns[i].text = str(main.ROLES[i]["ar"])
+		var wait: int = main.role_wait()
+		if main.role == "":
+			role_lbl.text = "اختار دور - كل دور له ميزة واحدة"
+		elif wait > 0:
+			role_lbl.text = "%s: %s · تغيير بعد %d ث" % [rn, main.role_perk(main.role), wait]
+		else:
+			role_lbl.text = "%s: %s" % [rn, main.role_perk(main.role)]
 
 func set_build_label(on: bool) -> void:
 	if build_btn:
@@ -274,6 +329,10 @@ func _over_button(p: Vector2) -> bool:
 		if b.get_global_rect().has_point(p):
 			return true
 	if craft_panel and craft_panel.visible and craft_panel.get_global_rect().has_point(p):
+		return true
+	if role_panel and role_panel.visible and role_panel.get_global_rect().has_point(p):
+		return true
+	if end_panel and end_panel.visible and end_panel.get_global_rect().has_point(p):
 		return true
 	return false
 
@@ -351,6 +410,8 @@ func _process(delta: float) -> void:
 	fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	if touch_label != null and is_instance_valid(touch_label):
 		touch_label.text = "لمس %d · كام %d · عصا %d" % [touch_count, cam_gestures, stick_gestures]
+	if role_panel and role_panel.visible:
+		refresh()
 	if main:
 		var dt: float = main.day_time
 		var h := int(dt * 24.0)

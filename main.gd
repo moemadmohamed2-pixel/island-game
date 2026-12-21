@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2308 web"
+const BUILD_TAG := "GAME_BUILD 2309 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -1152,7 +1152,7 @@ func _trail_tick(_delta: float) -> void:
 			_say("الفصل الأول خلص. الطوف جاهز - الباقي في الفصل التاني", 9.0)
 			var sub := "الطوف جاهز للبحر - الفنار ولّع تاني والنقوش وصلتك للشط"
 			if deaths > 0:
-				sub += " · مات " + str(deaths) + " مرة"
+				sub += " - مات " + str(deaths) + " مرة"
 			if hud != null:
 				hud.show_end(sub)
 			if OS.has_feature("web"):

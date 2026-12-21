@@ -149,9 +149,9 @@ func _build() -> void:
 	_bar(root, 70.0, "عطش", Color(0.25, 0.60, 0.95))
 	for k in ["wood", "stone", "meat"]:
 		chips[k] = _label(root, "", Vector2(1000.0, 104.0 + 30.0 * chips.size()), Vector2(250.0, 28.0), 20, HORIZONTAL_ALIGNMENT_RIGHT)
-	clock_label = _label(root, "يوم 1 · 08:00", Vector2(20.0, 16.0), Vector2(300.0, 30.0), 22, HORIZONTAL_ALIGNMENT_LEFT)
+	clock_label = _label(root, "يوم 1 - 08:00", Vector2(20.0, 16.0), Vector2(300.0, 30.0), 22, HORIZONTAL_ALIGNMENT_LEFT)
 	fps_label = _label(root, "FPS --", Vector2(20.0, 48.0), Vector2(300.0, 30.0), 22, HORIZONTAL_ALIGNMENT_LEFT)
-	touch_label = _label(root, "لمس 0 · كام 0 · عصا 0", Vector2(430.0, 18.0), Vector2(440.0, 26.0), 18, HORIZONTAL_ALIGNMENT_LEFT)
+	touch_label = _label(root, "لمس 0 - كام 0 - عصا 0", Vector2(430.0, 18.0), Vector2(440.0, 26.0), 18, HORIZONTAL_ALIGNMENT_LEFT)
 	# debug readouts stay off in a shipped build; the editor keeps them for selftests
 	var dbg_hud := OS.has_feature("debug")
 	fps_label.visible = dbg_hud
@@ -217,14 +217,14 @@ func _build() -> void:
 	role_btn.add_theme_font_size_override("font_size", 16)
 	role_btn.pressed.connect(func(): toggle_roles())
 	role_panel = Panel.new()
-	role_panel.position = Vector2(240.0, 150.0)
+	role_panel.position = Vector2(360.0, 150.0)
 	role_panel.size = Vector2(560.0, 340.0)
 	role_panel.add_theme_stylebox_override("panel", _sb(Color(0.03, 0.05, 0.10, 0.94), 16, 2.0))
 	role_panel.visible = false
 	role_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.add_child(role_panel)
 	_label(role_panel, "دورك في المخيم", Vector2(20.0, 16.0), Vector2(520.0, 40.0), 26, HORIZONTAL_ALIGNMENT_CENTER)
-	var spots := [Vector2(20.0, 66.0), Vector2(290.0, 66.0), Vector2(20.0, 146.0), Vector2(290.0, 146.0)]
+	var spots := [Vector2(290.0, 66.0), Vector2(20.0, 66.0), Vector2(290.0, 146.0), Vector2(20.0, 146.0)]
 	for i in range(4):
 		var rb := Button.new()
 		rb.text = ""
@@ -313,7 +313,7 @@ func refresh() -> void:
 		if main.role == "":
 			role_lbl.text = "اختار دور - كل دور له ميزة واحدة"
 		elif wait > 0:
-			role_lbl.text = "%s: %s · تغيير بعد %d ث" % [rn, main.role_perk(main.role), wait]
+			role_lbl.text = "%s: %s - تغيير بعد %d ث" % [rn, main.role_perk(main.role), wait]
 		else:
 			role_lbl.text = "%s: %s" % [rn, main.role_perk(main.role)]
 
@@ -409,7 +409,7 @@ func _process(delta: float) -> void:
 	acc = 0.0
 	fps_label.text = "FPS %d" % Engine.get_frames_per_second()
 	if touch_label != null and is_instance_valid(touch_label):
-		touch_label.text = "لمس %d · كام %d · عصا %d" % [touch_count, cam_gestures, stick_gestures]
+		touch_label.text = "لمس %d - كام %d - عصا %d" % [touch_count, cam_gestures, stick_gestures]
 	if role_panel and role_panel.visible:
 		refresh()
 	if main:
@@ -417,7 +417,7 @@ func _process(delta: float) -> void:
 		var h := int(dt * 24.0)
 		var m := int(fmod(dt * 24.0, 1.0) * 60.0)
 		var night: bool = not bool(main.get("sun_up"))
-		clock_label.text = "يوم 1 · %02d:%02d · %s" % [h, m, "ليل" if night else "نهار"]
+		clock_label.text = "يوم 1 - %02d:%02d - %s" % [h, m, "ليل" if night else "نهار"]
 	var st = main.get("stats")
 	if st is Dictionary:
 		_set_bar("صحة", float(st.get("hp", 100.0)))
@@ -597,7 +597,7 @@ func _build_catalogue() -> void:
 		icon.size = Vector2(80.0, 72.0)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_child(icon)
-		var nm := _label(b, str(pd["ar"]) + " · " + str(pd["wood"]), Vector2(6.0, 84.0), Vector2(174.0, 30.0), 19, HORIZONTAL_ALIGNMENT_CENTER)
+		var nm := _label(b, str(pd["ar"]) + " - " + str(pd["wood"]), Vector2(6.0, 84.0), Vector2(174.0, 30.0), 19, HORIZONTAL_ALIGNMENT_CENTER)
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var kid := str(pd["id"])
 		b.pressed.connect(func():

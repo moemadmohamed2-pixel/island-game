@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2323 web"
+const BUILD_TAG := "GAME_BUILD 2324 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2432,6 +2432,25 @@ func _bench_flags() -> void:
 		var pparts := qv.split(",")
 		if pparts.size() == 2 and pparts[0].is_valid_float() and pparts[1].is_valid_float():
 			pred_pin = Vector3(float(pparts[0]), 0.0, float(pparts[1]))
+	var wvi := q.find("wolf=")
+	if wvi >= 0 and stand_x < 9000.0:
+		var wv := q.substr(wvi + 5)
+		var we := wv.find("&")
+		if we >= 0:
+			wv = wv.substr(0, we)
+		if wv.is_valid_float():
+			var yaww: float = deg_to_rad(yaw_override if yaw_override < 9000.0 else 0.0)
+			var wp: Vector3 = Vector3(stand_x, 0.0, stand_z) + Vector3(-sin(yaww), 0.0, -cos(yaww)) * float(wv)
+			for aw in animals:
+				if not bool(aw.get("predator", false)):
+					continue
+				var arw = aw["root"]
+				if arw != null and is_instance_valid(arw):
+					var apw := Vector3(wp.x, height_at(wp.x, wp.z), wp.z)
+					arw.position = apw
+					aw["pos"] = apw
+				break
+			print("WOLF_AT ", wp)
 	if q.find("predfwd=1") >= 0 and stand_x < 9000.0:
 		var yawr: float = deg_to_rad(yaw_override if yaw_override < 9000.0 else 0.0)
 		pred_pin = Vector3(stand_x, 0.0, stand_z) + Vector3(-sin(yawr), 0.0, -cos(yawr)) * 3.0 + Vector3(cos(yawr), 0.0, -sin(yawr)) * 0.6
@@ -3311,6 +3330,12 @@ func _update_animals(delta: float) -> void:
 			if str(a["state"]) == "flee":
 				a["state"] = "watch"
 				a["timer"] = 1.2
+		# a wall you built stops him too: he does not walk through the camp
+		if _wall_near_point(pos, 0.75):
+			pos = old_pos
+			if str(a["state"]) == "stalk":
+				a["state"] = "watch"
+				a["dir"] = to_p.normalized()
 		var lim := 62.0
 		pos.x = clampf(pos.x, -lim, lim)
 		pos.z = clampf(pos.z, -lim, lim)
@@ -3816,6 +3841,17 @@ func _survival(delta: float) -> void:
 
 var bite_msg_t := 0
 var bite_flash_t := 0
+
+func _wall_near_point(p: Vector3, r: float) -> bool:
+	for b in builds:
+		if not (b is Dictionary) or not bool(b.get("alive", true)):
+			continue
+		if str(b.get("kind", "")) != "wall":
+			continue
+		if Vector2(float(b["x"]) - p.x, float(b["z"]) - p.z).length() < r:
+			return true
+	return false
+
 
 func _wall_block(pp: Vector3, ap: Vector3) -> Dictionary:
 	# does a standing wall sit on the line between the wolf and the player?

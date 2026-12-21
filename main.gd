@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2320 web"
+const BUILD_TAG := "GAME_BUILD 2321 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -1860,15 +1860,17 @@ func _make_scatter() -> void:
 	# --- berry bushes: food you can find without planting anything
 	var berry_leaf := _mat_c(Color(0.20, 0.46, 0.18), 0.9)
 	var berry_red := _mat_c(Color(0.80, 0.16, 0.18), 0.55)
-	var bspots := _scatter_positions(16, 0.8, 9.0)
+	var bspots := _scatter_positions(90, 0.8, 9.0)
 	berry_nodes = []
 	for bp in bspots:
 		var clear2 := true
 		for tp2 in trees:
-			if Vector2(bp.x - tp2.x, bp.z - tp2.z).length() < 2.6:
+			if Vector2(bp.x - tp2.x, bp.z - tp2.z).length() < 1.9:
 				clear2 = false
 				break
 		if not clear2:
+			continue
+		if berry_nodes.size() >= 18:
 			continue
 		var bn := Node3D.new()
 		bn.position = Vector3(bp.x, height_at(bp.x, bp.z), bp.z)

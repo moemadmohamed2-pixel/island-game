@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2317 web"
+const BUILD_TAG := "GAME_BUILD 2318 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2390,6 +2390,8 @@ func _bench_flags() -> void:
 	if q.find("cropfast=1") >= 0:
 		crop_secs = 4.0
 		print("CROPFAST 4s")
+	if q.find("wall=1") >= 0:
+		call_deferred("_spawn_test_wall")
 	if q.find("crop=1") >= 0:
 		call_deferred("_spawn_test_crop")
 	if q.find("door=1") >= 0:
@@ -2576,6 +2578,15 @@ func _perf_tick(delta: float) -> void:
 			break
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.__crop={g:%.2f,r:%d};" % [cg, cr], true)
+	var whp := -1.0
+	var wn := 0
+	for b2 in builds:
+		if b2 is Dictionary and str(b2.get("kind", "")) == "wall" and bool(b2.get("alive", true)):
+			wn += 1
+			if whp < 0.0:
+				whp = float(b2.get("hp", 100.0))
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__wall=%.1f;window.__walls=%d;" % [whp, wn], true)
 	if bench_mode and bench_done:
 		JavaScriptBridge.eval("window.__bench={dc:%d,pr:%d,obj:%d,lod:%s};" % [dc, pr, ob, "1" if lod_on else "0"], true)
 
@@ -3668,6 +3679,65 @@ func _survival(delta: float) -> void:
 var bite_msg_t := 0
 var bite_flash_t := 0
 
+func _wall_block(pp: Vector3, ap: Vector3) -> Dictionary:
+	# does a standing wall sit on the line between the wolf and the player?
+	# segment-to-point distance in the ground plane, walls only (a floor or a
+	# planted crop does not stop a wolf)
+	var best: Dictionary = {}
+	var bd := 1.15
+	for b in builds:
+		if not (b is Dictionary) or not bool(b.get("alive", true)):
+			continue
+		if str(b.get("kind", "")) != "wall":
+			continue
+		var wx := float(b["x"])
+		var wz := float(b["z"])
+		var ax := ap.x
+		var az := ap.z
+		var bx := pp.x
+		var bz := pp.z
+		var dx := bx - ax
+		var dz := bz - az
+		var len2 := dx * dx + dz * dz
+		var t := 0.0
+		if len2 > 0.0001:
+			t = clampf(((wx - ax) * dx + (wz - az) * dz) / len2, 0.0, 1.0)
+		var cx := ax + dx * t
+		var cz := az + dz * t
+		var d: float = Vector2(wx - cx, wz - cz).length()
+		if d < bd:
+			bd = d
+			best = b
+	return best
+
+
+func damage_wall(w: Dictionary, amount: float) -> void:
+	if not (w is Dictionary) or not bool(w.get("alive", true)):
+		return
+	var hp: float = float(w.get("hp", 100.0)) - amount
+	w["hp"] = hp
+	var node = w.get("node")
+	if node != null and is_instance_valid(node):
+		var mi := node as MeshInstance3D
+		if mi != null:
+			var f: float = clampf(hp / 100.0, 0.0, 1.0)
+			var m := mi.material_override as StandardMaterial3D
+			if m != null:
+				m.albedo_color = Color(0.30, 0.20, 0.12).lerp(Color(0.62, 0.46, 0.28), f)
+			mi.rotation.z = deg_to_rad((1.0 - f) * 4.5)
+	if hp <= 0.0:
+		w["alive"] = false
+		var n2 = w.get("node")
+		if n2 != null and is_instance_valid(n2):
+			(n2 as Node).queue_free()
+		builds.erase(w)
+		_say("الحاجز اتكسر - الذئب دخل", 3.5)
+		if audio != null:
+			audio.play("hit")
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.__wallbreak=(window.__wallbreak||0)+1;", true)
+
+
 func _prowler_pressure(delta: float) -> void:
 	# the wolf that stalks the camp can actually hurt you: standing next to it,
 	# away from a fire, costs health. That is what makes "before night" mean something.
@@ -3684,6 +3754,23 @@ func _prowler_pressure(delta: float) -> void:
 			break
 	if not close or _near_fire():
 		return
+	# a wall on the line between you and the wolf takes the bite instead: that is
+	# what makes building one worth the wood
+	for a2 in animals:
+		if not (a2 is Dictionary) or not bool(a2.get("predator", false)):
+			continue
+		var ap2: Vector3 = a2.get("pos", Vector3.ZERO)
+		if Vector2(ap2.x - pp.x, ap2.z - pp.z).length() >= 3.6:
+			continue
+		var blk := _wall_block(pp, ap2)
+		if not blk.is_empty():
+			damage_wall(blk, delta * 13.0)
+			var now_b := Time.get_ticks_msec()
+			if now_b - bite_msg_t > 2500:
+				bite_msg_t = now_b
+				_say("الذئب بيخرب الحاجز - دافع عنه", 3.0)
+			return
+		break
 	stats["hp"] = maxf(0.0, float(stats["hp"]) - delta * 4.5)
 	var now_ms := Time.get_ticks_msec()
 	if now_ms - bite_flash_t > 1100:
@@ -3748,6 +3835,12 @@ func _die() -> void:
 			JavaScriptBridge.eval("window.__down=1;", true)
 		return
 	_respawn()
+
+
+func _spawn_test_wall() -> void:
+	# test hook: one wall two metres north of (40,-10)
+	_spawn_build("wall", 40.0, height_at(40.0, -12.0), -12.0, 0.0)
+	print("TEST_WALL at 40,-12")
 
 
 func _spawn_test_crop() -> void:
@@ -4460,6 +4553,8 @@ func _spawn_build(k: String, px: float, py: float, pz: float, pry: float) -> Dic
 	if k == "crop":
 		rec["grow"] = 0.0
 		rec["ready"] = false
+	if k == "wall":
+		rec["hp"] = 100.0
 	builds.append(rec)
 	return rec
 

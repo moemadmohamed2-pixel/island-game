@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2327 web"
+const BUILD_TAG := "GAME_BUILD 2328 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2475,7 +2475,14 @@ func _bench_flags() -> void:
 	if q.find("cropfast=1") >= 0:
 		crop_secs = 4.0
 		print("CROPFAST 4s")
-	if q.find("fire=1") >= 0:
+	if q.find("fire=") >= 0:
+		var fvi := q.find("fire=")
+		var fv := q.substr(fvi + 5)
+		var fe := fv.find("&")
+		if fe >= 0:
+			fv = fv.substr(0, fe)
+		if fv.is_valid_float():
+			fire_dist = float(fv)
 		call_deferred("_spawn_test_fire")
 	if q.find("wall=1") >= 0:
 		call_deferred("_spawn_test_wall")
@@ -4052,13 +4059,15 @@ func _die() -> void:
 	_respawn()
 
 
+var fire_dist := 2.0
+
 func _spawn_test_fire() -> void:
-	# test hook: one fire two metres north of the player
+	# test hook: one fire N metres north of the player
 	if player == null or not is_instance_valid(player):
 		return
 	var pp: Vector3 = player.global_position
-	_spawn_build("fire", pp.x, height_at(pp.x, pp.z - 2.0), pp.z - 2.0, 0.0)
-	print("TEST_FIRE near ", pp)
+	_spawn_build("fire", pp.x, height_at(pp.x, pp.z - fire_dist), pp.z - fire_dist, 0.0)
+	print("TEST_FIRE ", fire_dist, " m from ", pp)
 
 
 func _spawn_test_wall() -> void:

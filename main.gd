@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2322 web"
+const BUILD_TAG := "GAME_BUILD 2323 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -1888,28 +1888,39 @@ func _make_scatter() -> void:
 		var bn := Node3D.new()
 		bn.position = Vector3(bp.x, height_at(bp.x, bp.z), bp.z)
 		add_child(bn)
-		for k2 in range(3):
+		# a lumpy cluster of leaves, not one smooth ball: five blobs in a ring and
+		# one on top, then the berries sit proud of the foliage where you can see them
+		for k2 in range(5):
 			var blob := MeshInstance3D.new()
 			var bs := SphereMesh.new()
-			bs.radius = 0.62 - 0.09 * float(k2)
-			bs.height = 0.92
+			bs.radius = 0.30
+			bs.height = 0.44
 			blob.mesh = bs
 			blob.material_override = berry_leaf
-			blob.position = Vector3(0.30 * float(k2) - 0.28, 0.46 + 0.13 * float(k2), 0.22 * float(k2) - 0.20)
+			var ang0 := float(k2) * TAU / 5.0
+			blob.position = Vector3(cos(ang0) * 0.30, 0.34, sin(ang0) * 0.30)
 			bn.add_child(blob)
+		var cap := MeshInstance3D.new()
+		var cs2 := SphereMesh.new()
+		cs2.radius = 0.26
+		cs2.height = 0.38
+		cap.mesh = cs2
+		cap.material_override = berry_leaf
+		cap.position = Vector3(0.0, 0.56, 0.0)
+		bn.add_child(cap)
 		var bpts: Array = []
-		for k3 in range(4):
+		for k3 in range(5):
 			var berry := MeshInstance3D.new()
 			var bm2 := SphereMesh.new()
-			bm2.radius = 0.105
-			bm2.height = 0.21
+			bm2.radius = 0.095
+			bm2.height = 0.19
 			berry.mesh = bm2
 			berry.material_override = berry_red
-			var ang2 := float(k3) * TAU / 4.0
-			berry.position = Vector3(cos(ang2) * 0.44, 0.62 + 0.07 * float(k3 % 2), sin(ang2) * 0.44)
+			var ang2 := float(k3) * TAU / 5.0 + 0.3
+			berry.position = Vector3(cos(ang2) * 0.22, 0.78, sin(ang2) * 0.22)
 			bn.add_child(berry)
 			bpts.append(berry)
-		berry_nodes.append({"pos": bn.position, "node": bn, "left": 4, "cool": 0.0, "berries": bpts})
+		berry_nodes.append({"pos": bn.position, "node": bn, "left": 5, "cool": 0.0, "berries": bpts})
 	print("BERRIES ", berry_nodes.size())
 
 # ---- Act I: the shore --------------------------------------------------
@@ -3560,11 +3571,11 @@ func _berry_tick(delta: float) -> void:
 	for b in berry_nodes:
 		if not (b is Dictionary):
 			continue
-		if int(b.get("left", 0)) >= 4:
+		if int(b.get("left", 0)) >= 5:
 			continue
 		b["cool"] = float(b.get("cool", 0.0)) - delta
 		if float(b["cool"]) <= 0.0:
-			b["left"] = 4
+			b["left"] = 5
 			for bm in b.get("berries", []):
 				if bm != null and is_instance_valid(bm) and bm is Node3D:
 					(bm as Node3D).visible = true

@@ -93,6 +93,60 @@ var PACK_VERSION = '2284';
     document.body.appendChild(reset);
     if (location.search.indexOf('play=1') >= 0) { reset.style.display = 'none'; }
 
+    /* ---- stuck-boot guard ----
+       Sometimes the engine never gets going: the page sits on the splash for
+       ever and the only way out is clearing site data by hand. If the game has
+       not reported itself running after a while, put the way out on screen. */
+    var guardShown = false;
+    function esc(s) { return s; }
+    function showGuard() {
+      if (guardShown || window.__build) { return; }
+      guardShown = true;
+      var box = document.createElement('div');
+      box.style.cssText = 'position:fixed;inset:0;z-index:2147483200;display:flex;' +
+        'flex-direction:column;align-items:center;justify-content:center;gap:16px;' +
+        'background:rgba(9,13,19,.95);color:#fff;direction:rtl;text-align:center;' +
+        'font:600 18px system-ui,sans-serif;padding:26px';
+      var t = document.createElement('div');
+      t.textContent = esc('\u0627\u0644\u0644\u0639\u0628\u0629 \u0648\u0627\u0642\u0641\u0629');
+      var s = document.createElement('div');
+      s.style.cssText = 'font:400 15px system-ui,sans-serif;opacity:.82;max-width:440px;line-height:1.6';
+      s.textContent = esc('\u064a\u0628\u0627\u0646 \u0627\u0644\u062d\u0641\u0638 \u0641\u064a\u0647 \u0645\u0634\u0643\u0644\u0629. \u0627\u0645\u0633\u062d \u0627\u0644\u062d\u0641\u0638 \u0648\u0627\u0628\u062f\u0623 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644\u060c \u0623\u0648 \u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a.');
+      var wipe = document.createElement('button');
+      wipe.type = 'button';
+      wipe.textContent = esc('\u0627\u0645\u0633\u062d \u0627\u0644\u062d\u0641\u0638 \u0648\u0627\u0628\u062f\u0623');
+      wipe.style.cssText = 'padding:12px 22px;border:0;border-radius:12px;background:#c8452f;color:#fff;' +
+        'font:700 17px system-ui,sans-serif;cursor:pointer';
+      wipe.addEventListener('click', function () {
+        wipe.disabled = true; wipe.textContent = '...';
+        var done = function () {
+          try { localStorage.clear(); } catch (e) {}
+          location.replace(location.pathname + '?play=1&v=' + PACK_VERSION + '&r=' + Date.now());
+        };
+        if (!window.indexedDB || !indexedDB.databases) { done(); return; }
+        indexedDB.databases().then(function (ds) {
+          var left = ds.length;
+          if (!left) { done(); return; }
+          ds.forEach(function (d) {
+            var q = indexedDB.deleteDatabase(d.name);
+            var fin = function () { left -= 1; if (left <= 0) { done(); } };
+            q.onsuccess = fin; q.onerror = fin; q.onblocked = fin;
+          });
+          setTimeout(function () { if (left > 0) { done(); } }, 2500);
+        }).catch(done);
+      });
+      var again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = esc('\u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a');
+      again.style.cssText = 'padding:11px 20px;border:1px solid rgba(255,255,255,.35);border-radius:12px;' +
+        'background:transparent;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer';
+      again.addEventListener('click', function () { location.reload(); });
+      box.appendChild(t); box.appendChild(s); box.appendChild(wipe); box.appendChild(again);
+      document.body.appendChild(box);
+    }
+    setTimeout(showGuard, 45000);
+    setTimeout(showGuard, 90000);
+
     /* ---- rotate prompt ---- */
     var rot = document.createElement('div');
     rot.id = 'island-rot'; rot.textContent = ROT_LABEL;

@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2326 web"
+const BUILD_TAG := "GAME_BUILD 2327 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -2475,6 +2475,8 @@ func _bench_flags() -> void:
 	if q.find("cropfast=1") >= 0:
 		crop_secs = 4.0
 		print("CROPFAST 4s")
+	if q.find("fire=1") >= 0:
+		call_deferred("_spawn_test_fire")
 	if q.find("wall=1") >= 0:
 		call_deferred("_spawn_test_wall")
 	if q.find("crop=1") >= 0:
@@ -4048,6 +4050,15 @@ func _die() -> void:
 			JavaScriptBridge.eval("window.__down=1;", true)
 		return
 	_respawn()
+
+
+func _spawn_test_fire() -> void:
+	# test hook: one fire two metres north of the player
+	if player == null or not is_instance_valid(player):
+		return
+	var pp: Vector3 = player.global_position
+	_spawn_build("fire", pp.x, height_at(pp.x, pp.z - 2.0), pp.z - 2.0, 0.0)
+	print("TEST_FIRE near ", pp)
 
 
 func _spawn_test_wall() -> void:

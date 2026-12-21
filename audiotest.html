@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>audio control</title>
+<style>body{background:#111;color:#dfe7ef;font:16px system-ui;margin:0;padding:20px}
+#s{white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:15px;line-height:1.6}
+button{font-size:20px;padding:14px 22px;border-radius:12px;border:0;background:#2ea043;color:#fff;margin:14px 0}</style></head>
+<body>
+<h2>audio control</h2>
+<button id="go">start tone</button>
+<div id="s">idle</div>
+<script>
+var S = {state:'none', rms:-1, peak:-1, sr:0, t:0, err:''};
+window.__audiotest = S;
+function say(){ document.getElementById('s').textContent = JSON.stringify(S); }
+function run(){
+  try{
+    var ctx = new (window.AudioContext||window.webkitAudioContext)();
+    S.sr = ctx.sampleRate; S.state = ctx.state; say();
+    var osc = ctx.createOscillator(); osc.frequency.value = 440;
+    var g = ctx.createGain(); g.gain.value = 0.25;
+    var an = ctx.createAnalyser(); an.fftSize = 2048;
+    osc.connect(g); g.connect(an); an.connect(ctx.destination);
+    osc.start();
+    ctx.resume();
+    var buf = new Float32Array(an.fftSize);
+    var n = 0;
+    var iv = setInterval(function(){
+      an.getFloatTimeDomainData(buf);
+      var sum = 0, pk = 0;
+      for (var i=0;i<buf.length;i++){ var v=buf[i]; sum += v*v; if (Math.abs(v)>pk) pk=Math.abs(v); }
+      S.rms = Math.sqrt(sum/buf.length); S.peak = pk; S.state = ctx.state; S.t = ++n; say();
+      if (n > 12){ clearInterval(iv); osc.stop(); }
+    }, 150);
+  }catch(e){ S.err = String(e); say(); }
+}
+document.getElementById('go').addEventListener('click', run);
+setTimeout(run, 300);
+</script>
+</body></html>

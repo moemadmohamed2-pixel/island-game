@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2312 web"
+const BUILD_TAG := "GAME_BUILD 2313 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -93,6 +93,7 @@ const PIECES := [
 	{"id": "ramp", "ar": "منحدر", "wood": 2},
 	{"id": "door", "ar": "باب", "wood": 3},
 	{"id": "fire", "ar": "نار", "wood": 3},
+	{"id": "crop", "ar": "زرع", "wood": 2},
 ]
 
 func piece_cost(k: String) -> int:
@@ -2377,6 +2378,8 @@ func _bench_flags() -> void:
 		if hv.is_valid_float():
 			stats["hp"] = float(hv)
 			print("HP_OVERRIDE ", hv)
+	if q.find("crop=1") >= 0:
+		call_deferred("_spawn_test_crop")
 	if q.find("door=1") >= 0:
 		call_deferred("_spawn_test_door")
 	if q.find("down=1") >= 0:
@@ -2551,6 +2554,15 @@ func _perf_tick(delta: float) -> void:
 				var ap: Vector3 = a.get("pos", Vector3.ZERO)
 				wd = minf(wd, Vector2(ap.x - pp.x, ap.z - pp.z).length())
 		JavaScriptBridge.eval("window.__hp=%.1f;window.__wolfd=%.1f;window.__nearfire=%d;window.__lh={x:%.1f,z:%.1f};window.__down=%d;window.__rev=%d;" % [float(stats["hp"]), wd, 1 if _near_fire() else 0, lighthouse_pos.x, lighthouse_pos.z, 1 if down else 0, revives], true)
+	var cg := -1.0
+	var cr := 0
+	for b in builds:
+		if b is Dictionary and str(b.get("kind", "")) == "crop" and bool(b.get("alive", true)):
+			cg = float(b.get("grow", 0.0))
+			cr = 1 if bool(b.get("ready", false)) else 0
+			break
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("window.__crop={g:%.2f,r:%d};" % [cg, cr], true)
 	if bench_mode and bench_done:
 		JavaScriptBridge.eval("window.__bench={dc:%d,pr:%d,obj:%d,lod:%s};" % [dc, pr, ob, "1" if lod_on else "0"], true)
 
@@ -3387,7 +3399,10 @@ func on_swing() -> void:
 	elif target_kind == "tree":
 		hit_tree(best)
 	elif target_kind == "build":
-		hit_build(best)
+		if str(best.get("kind", "")) == "crop":
+			hit_crop(best)
+		else:
+			hit_build(best)
 	else:
 		hit_rock(best)
 	_crumb("swing:done")
@@ -3690,6 +3705,12 @@ func _die() -> void:
 	_respawn()
 
 
+func _spawn_test_crop() -> void:
+	# test hook: one planted plot two metres north of (40,-10)
+	_spawn_build("crop", 40.0, height_at(40.0, -12.0), -12.0, 0.0)
+	print("TEST_CROP at 40,-12")
+
+
 func _spawn_test_door() -> void:
 	# test hook: one door three metres north of the open ground at (40,-10)
 	var dz := -13.0
@@ -3724,6 +3745,55 @@ func _revive() -> void:
 		audio.play("pickup")
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("window.__down=0;window.__rev=%d;" % revives, true)
+
+
+const CROP_SECS := 45.0
+
+func _crop_tick(delta: float) -> void:
+	for b in builds:
+		if not (b is Dictionary) or not bool(b.get("alive", true)):
+			continue
+		if str(b.get("kind", "")) != "crop":
+			continue
+		var g: float = float(b.get("grow", 0.0))
+		if g < 1.0:
+			g = minf(1.0, g + delta / CROP_SECS)
+			b["grow"] = g
+			var node = b.get("node")
+			if node != null and is_instance_valid(node):
+				var bush = node.get_node_or_null("bush")
+				if bush != null and bush is Node3D:
+					(bush as Node3D).scale = Vector3.ONE * (0.45 + 0.55 * g)
+		if g >= 1.0 and not bool(b.get("ready", false)):
+			b["ready"] = true
+			var node2 = b.get("node")
+			if node2 != null and is_instance_valid(node2):
+				var fr = node2.get_node_or_null("fruit")
+				if fr != null and fr is Node3D:
+					(fr as Node3D).visible = true
+			_say("الزرع كبر - اضرب جنبه تحصد", 3.5)
+
+
+func hit_crop(n: Dictionary) -> void:
+	if not bool(n.get("ready", false)):
+		var left := int(ceil((1.0 - float(n.get("grow", 0.0))) * CROP_SECS))
+		_say("الزرع لسه بيطلع - فاضل " + str(left) + " ث", 2.5)
+		if audio != null:
+			audio.play("swing")
+		return
+	n["ready"] = false
+	n["grow"] = 0.25
+	var node = n.get("node")
+	if node != null and is_instance_valid(node):
+		var fr = node.get_node_or_null("fruit")
+		if fr != null and fr is Node3D:
+			(fr as Node3D).visible = false
+	stats["hunger"] = minf(100.0, float(stats["hunger"]) + 22.0)
+	stats["hp"] = minf(100.0, float(stats["hp"]) + 6.0)
+	_say("حصدت من الزرع - الجوع اتظبط", 3.0)
+	if audio != null:
+		audio.play("pickup")
+	refresh_hud()
 
 
 func _door_tick(delta: float) -> void:
@@ -4014,6 +4084,9 @@ func piece_boxes(k: String) -> Array:
 		out.append({"size": Vector3(CELL, 0.16, CELL * 1.15), "pos": Vector3.ZERO})
 	elif k == "fire":
 		out.append({"size": Vector3(0.66, 0.26, 0.66), "pos": Vector3(0.0, 0.13, 0.0)})
+	elif k == "crop":
+		# a planted plot: it does not block, you walk over it
+		pass
 	elif k == "door":
 		var gw := 0.9
 		var gh := 2.05
@@ -4042,6 +4115,35 @@ func _piece_mesh(k: String) -> MeshInstance3D:
 		g.material_override = m
 		g.rotation.x = deg_to_rad(-24.0)
 		g.set_meta("yoff", 0.56)
+		return g
+	if k == "crop":
+		var soil := MeshInstance3D.new()
+		var sb3 := BoxMesh.new()
+		sb3.size = Vector3(1.2, 0.16, 1.2)
+		soil.mesh = sb3
+		soil.material_override = _mat_c(Color(0.34, 0.24, 0.14), 1.0)
+		g.add_child(soil)
+		var bush := MeshInstance3D.new()
+		var bb3 := SphereMesh.new()
+		bb3.radius = 0.34
+		bb3.height = 0.62
+		bush.mesh = bb3
+		bush.material_override = _mat_c(Color(0.22, 0.52, 0.20), 0.9)
+		bush.position = Vector3(0.0, 0.36, 0.0)
+		bush.scale = Vector3.ONE * 0.45
+		bush.name = "bush"
+		g.add_child(bush)
+		var fruit := MeshInstance3D.new()
+		var fb3 := SphereMesh.new()
+		fb3.radius = 0.10
+		fb3.height = 0.20
+		fruit.mesh = fb3
+		fruit.material_override = _mat_c(Color(0.86, 0.20, 0.16), 0.55)
+		fruit.position = Vector3(0.17, 0.44, 0.11)
+		fruit.name = "fruit"
+		fruit.visible = false
+		g.add_child(fruit)
+		g.set_meta("yoff", 0.08)
 		return g
 	if k == "door":
 		# frame only: two posts and a lintel, with the leaf hung separately so it
@@ -4279,6 +4381,9 @@ func _spawn_build(k: String, px: float, py: float, pz: float, pry: float) -> Dic
 		rec["leaf"] = pivot
 		rec["leaf_body"] = lbody
 		rec["open"] = false
+	if k == "crop":
+		rec["grow"] = 0.0
+		rec["ready"] = false
 	builds.append(rec)
 	return rec
 
@@ -4322,6 +4427,7 @@ func _process(delta: float) -> void:
 	_trail_tick(delta)
 	_down_tick(delta)
 	_door_tick(delta)
+	_crop_tick(delta)
 	_update_animals(delta)
 	_apply_hud()
 	if Time.get_ticks_msec() - crumb_last > 2000:

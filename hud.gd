@@ -23,6 +23,11 @@ class PieceIcon extends Control:
 			var tri := PackedVector2Array([Vector2(10, h - 12), Vector2(w - 10, h - 12), Vector2(w - 10, 12)])
 			draw_colored_polygon(tri, wood)
 			draw_polyline(PackedVector2Array([tri[0], tri[1], tri[2], tri[0]]), dark, 2.0)
+		elif kind == "crop":
+			draw_rect(Rect2(14, h - 26, w - 28, 18), Color(0.34, 0.24, 0.14), true)
+			draw_line(Vector2(w * 0.5, h - 26), Vector2(w * 0.5, 20), Color(0.28, 0.55, 0.24), 4.0)
+			draw_circle(Vector2(w * 0.5, 26), 13.0, Color(0.24, 0.58, 0.22))
+			draw_circle(Vector2(w * 0.5 + 11, 36), 5.0, Color(0.86, 0.20, 0.16))
 		elif kind == "fire":
 			# logs under a flame, so نار does not look like another door
 			draw_rect(Rect2(10, h - 26, w - 20, 14), dark, true)

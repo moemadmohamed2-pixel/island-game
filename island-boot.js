@@ -143,9 +143,19 @@ var PACK_VERSION = '2306';
       again.addEventListener('click', function () { location.reload(); });
       box.appendChild(t); box.appendChild(s); box.appendChild(wipe); box.appendChild(again);
       document.body.appendChild(box);
+      /* The game may simply be slow to boot (a phone can take 90-120 s). The
+         moment it reports in, get out of the way: a panel over a live game is
+         worse than no panel at all. */
+      var watch = setInterval(function () {
+        if (window.__build) {
+          clearInterval(watch);
+          if (box.parentNode) { box.parentNode.removeChild(box); }
+          guardShown = false;
+        }
+      }, 1000);
     }
-    setTimeout(showGuard, 45000);
-    setTimeout(showGuard, 90000);
+    setTimeout(showGuard, 75000);
+    setTimeout(showGuard, 150000);
 
     /* ---- rotate prompt ---- */
     var rot = document.createElement('div');

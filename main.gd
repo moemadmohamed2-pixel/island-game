@@ -37,7 +37,7 @@ var bench_mode := false
 var lod_on := false
 var bench_done := false
 var net_last_pos := Vector3(9999.0, 9999.0, 9999.0)
-const BUILD_TAG := "GAME_BUILD 2313 web"
+const BUILD_TAG := "GAME_BUILD 2314 web"
 var shot_path := ""
 var testing_run := false
 var shot_frames := 0
@@ -3382,9 +3382,12 @@ func on_swing() -> void:
 			best_score = sc2
 			best = r
 			target_kind = "rock"
-	var pb := _nearest_build(2.3)
+	var pb := _nearest_build(2.6)
 	if not pb.is_empty():
 		var sc3: float = Vector2(float(pb["x"]) - pp.x, float(pb["z"]) - pp.z).length() - 0.4
+		# a ripe crop is what you walked up to: it beats the tree behind it
+		if str(pb.get("kind", "")) == "crop" and bool(pb.get("ready", false)):
+			sc3 -= 1.6
 		if sc3 < best_score:
 			best_score = sc3
 			best = pb
@@ -4135,11 +4138,11 @@ func _piece_mesh(k: String) -> MeshInstance3D:
 		g.add_child(bush)
 		var fruit := MeshInstance3D.new()
 		var fb3 := SphereMesh.new()
-		fb3.radius = 0.10
-		fb3.height = 0.20
+		fb3.radius = 0.13
+		fb3.height = 0.26
 		fruit.mesh = fb3
 		fruit.material_override = _mat_c(Color(0.86, 0.20, 0.16), 0.55)
-		fruit.position = Vector3(0.17, 0.44, 0.11)
+		fruit.position = Vector3(0.30, 0.54, 0.20)
 		fruit.name = "fruit"
 		fruit.visible = false
 		g.add_child(fruit)

@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2306';
+var PACK_VERSION = '2367';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -108,16 +108,39 @@ var PACK_VERSION = '2306';
         'background:rgba(9,13,19,.95);color:#fff;direction:rtl;text-align:center;' +
         'font:600 18px system-ui,sans-serif;padding:26px';
       var t = document.createElement('div');
-      t.textContent = esc('\u0627\u0644\u0644\u0639\u0628\u0629 \u0648\u0627\u0642\u0641\u0629');
+      t.textContent = '\u0627\u0644\u0644\u0639\u0628\u0629 \u0644\u0633\u0647 \u0628\u062a\u0641\u062a\u062d';
       var s = document.createElement('div');
       s.style.cssText = 'font:400 15px system-ui,sans-serif;opacity:.82;max-width:440px;line-height:1.6';
-      s.textContent = esc('\u064a\u0628\u0627\u0646 \u0627\u0644\u062d\u0641\u0638 \u0641\u064a\u0647 \u0645\u0634\u0643\u0644\u0629. \u0627\u0645\u0633\u062d \u0627\u0644\u062d\u0641\u0638 \u0648\u0627\u0628\u062f\u0623 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644\u060c \u0623\u0648 \u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a.');
+      s.textContent = '\u0644\u0648 \u0641\u0636\u0644\u062a \u0632\u064a \u0645\u0627 \u0647\u064a \u0643\u062f\u0647\u060c \u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a. \u062d\u0641\u0638\u0643 \u0632\u064a \u0645\u0627 \u0647\u0648.';
+      if (window.__savefail) {
+        s.textContent = '\u0627\u0644\u062d\u0641\u0638 \u0645\u0627\u062a\u0642\u0631\u0627\u0634. \u062c\u0631\u0651\u0628 \u062a\u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a \u0627\u0644\u0623\u0648\u0644\u060c \u0648\u0627\u0644\u0645\u0633\u062d \u0628\u0639\u062f\u0647\u0627 \u0644\u0648 \u0641\u0636\u0644\u062a \u0648\u0627\u0642\u0641\u0629.';
+      }
+      /* reload first and obvious: the wipe is the last resort, and it says what
+         it costs before it does it */
+      var again = document.createElement('button');
+      again.type = 'button';
+      again.textContent = '\u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a';
+      again.style.cssText = 'padding:14px 30px;border:0;border-radius:14px;background:#2f7dc8;color:#fff;' +
+        'font:700 19px system-ui,sans-serif;cursor:pointer';
+      again.addEventListener('click', function () { location.reload(); });
       var wipe = document.createElement('button');
       wipe.type = 'button';
-      wipe.textContent = esc('\u0627\u0645\u0633\u062d \u0627\u0644\u062d\u0641\u0638 \u0648\u0627\u0628\u062f\u0623');
-      wipe.style.cssText = 'padding:12px 22px;border:0;border-radius:12px;background:#c8452f;color:#fff;' +
-        'font:700 17px system-ui,sans-serif;cursor:pointer';
+      wipe.textContent = '\u0627\u0645\u0633\u062d \u0627\u0644\u062d\u0641\u0638 \u0648\u0627\u0628\u062f\u0623 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644';
+      wipe.style.cssText = 'margin-top:18px;padding:8px 14px;border:1px solid rgba(200,69,47,.55);border-radius:10px;' +
+        'background:transparent;color:rgba(255,150,130,.95);font:600 13px system-ui,sans-serif;cursor:pointer';
+      var warn = document.createElement('div');
+      warn.style.cssText = 'font:400 12px system-ui,sans-serif;opacity:.6;max-width:380px;line-height:1.5';
+      warn.textContent = '\u062f\u0647 \u0628\u064a\u0645\u0633\u062d \u062c\u0632\u064a\u0631\u062a\u0643 \u0648\u0645\u0634 \u0645\u0645\u0643\u0646 \u062a\u0631\u062c\u0639\u0647\u0627. \u0627\u0636\u063a\u0637 \u0645\u0631\u0629 \u062a\u0627\u0646\u064a\u0629 \u0644\u0644\u062a\u0623\u0643\u064a\u062f.';
+      warn.style.display = 'none';
+      var armed = false;
       wipe.addEventListener('click', function () {
+        if (!armed) {
+          armed = true;
+          warn.style.display = 'block';
+          wipe.textContent = '\u0623\u0643\u062f \u0627\u0644\u0645\u0633\u062d';
+          wipe.style.color = '#ff8f7a';
+          return;
+        }
         wipe.disabled = true; wipe.textContent = '...';
         var done = function () {
           try { localStorage.clear(); } catch (e) {}
@@ -135,13 +158,7 @@ var PACK_VERSION = '2306';
           setTimeout(function () { if (left > 0) { done(); } }, 2500);
         }).catch(done);
       });
-      var again = document.createElement('button');
-      again.type = 'button';
-      again.textContent = esc('\u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a');
-      again.style.cssText = 'padding:11px 20px;border:1px solid rgba(255,255,255,.35);border-radius:12px;' +
-        'background:transparent;color:#fff;font:600 16px system-ui,sans-serif;cursor:pointer';
-      again.addEventListener('click', function () { location.reload(); });
-      box.appendChild(t); box.appendChild(s); box.appendChild(wipe); box.appendChild(again);
+      box.appendChild(t); box.appendChild(s); box.appendChild(again); box.appendChild(wipe); box.appendChild(warn);
       document.body.appendChild(box);
       /* The game may simply be slow to boot (a phone can take 90-120 s). The
          moment it reports in, get out of the way: a panel over a live game is

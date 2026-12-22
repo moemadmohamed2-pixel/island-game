@@ -2,7 +2,7 @@
    cache and Chrome keeps it, so a phone could run yesterday's pack against
    today's page. Appending the build to the pack request makes every deploy
    reach the device on the next load. */
-var PACK_VERSION = '2368';
+var PACK_VERSION = '2369';
 (function () {
   var orig = window.fetch;
   window.fetch = function (input, init) {
@@ -112,7 +112,12 @@ var PACK_VERSION = '2368';
       var s = document.createElement('div');
       s.style.cssText = 'font:400 15px system-ui,sans-serif;opacity:.82;max-width:440px;line-height:1.6';
       s.textContent = '\u0644\u0648 \u0641\u0636\u0644\u062a \u0632\u064a \u0645\u0627 \u0647\u064a \u0643\u062f\u0647\u060c \u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a. \u062d\u0641\u0638\u0643 \u0632\u064a \u0645\u0627 \u0647\u0648.';
-      if (window.__savefail) {
+      var recentFail = false;
+      try {
+        var sf = parseInt(localStorage.getItem('island-savefail') || '0', 10);
+        recentFail = sf > 0 && (Date.now() - sf) < 600000;
+      } catch (e) {}
+      if (window.__savefail || recentFail) {
         s.textContent = '\u0627\u0644\u062d\u0641\u0638 \u0645\u0627\u062a\u0642\u0631\u0627\u0634. \u062c\u0631\u0651\u0628 \u062a\u062d\u0645\u0651\u0644 \u0627\u0644\u0635\u0641\u062d\u0629 \u062a\u0627\u0646\u064a \u0627\u0644\u0623\u0648\u0644\u060c \u0648\u0627\u0644\u0645\u0633\u062d \u0628\u0639\u062f\u0647\u0627 \u0644\u0648 \u0641\u0636\u0644\u062a \u0648\u0627\u0642\u0641\u0629.';
       }
       /* reload first and obvious: the wipe is the last resort, and it says what
